@@ -34,6 +34,13 @@ export default function NavAuth({ className }) {
       ) : (
         <>
           <NavLink
+            to="/adminDashboard"
+            className="nav-link flex items-center hover-themed transition-colors"
+            onClick={closeMainNav}
+          >
+            {t("nav.adminDashboard")}
+          </NavLink>
+          <NavLink
             to="/profile"
             className="nav-link flex items-center hover-themed transition-colors"
             onClick={closeMainNav}

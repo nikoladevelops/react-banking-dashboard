@@ -18,6 +18,7 @@ import Help from "./pages/Help.js";
 import Settings from "./pages/Settings.js";
 import UserInfo from "./pages/UserInfo.js";
 import AdminOnlyRoute from "./components/routeProtections/AdminOnlyRoute.js";
+import AdminDashboard from "./pages/AdminDashboard.js";
 
 function App() {
   const user = useUserStore((state) => state.user);
@@ -60,6 +61,16 @@ function App() {
                 </GuestOnlyRoute>
               }
             />
+
+            <Route
+              path="/adminDashboard"
+              element={
+                <AdminOnlyRoute>
+                  <AdminDashboard />
+                </AdminOnlyRoute>
+              }
+            />
+
             <Route
               path="/profile"
               element={

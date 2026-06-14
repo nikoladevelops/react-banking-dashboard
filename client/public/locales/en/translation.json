@@ -9,7 +9,8 @@
     "profile": "Profile",
     "logout": "Logout",
     "register": "Register",
-    "login": "Login"
+    "login": "Login",
+    "adminDashboard": "Admin Dashboard"
   },
   "reg-form": {
     "register": "Register",

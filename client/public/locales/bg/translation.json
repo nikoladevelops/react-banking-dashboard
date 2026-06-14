@@ -9,7 +9,8 @@
     "profile": "Профил",
     "logout": "Изход",
     "register": "Регистрация",
-    "login": "Вход"
+    "login": "Вход",
+    "adminDashboard": "Админ Табло"
   },
   "reg-form": {
     "register": "Регистрация",
