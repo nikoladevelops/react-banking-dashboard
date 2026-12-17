@@ -1,15 +1,32 @@
-import express from "express";
+import { Router } from "express";
 import * as transactionController from "../controllers/transactionController.js";
+import { ErrorKeys } from "../constants/errorKeys.js";
 import { protect } from "../middleware/auth.js";
+import { validate } from "../middleware/validate.js";
+import { idParams } from "../validation/common.js";
+import {
+  createTransferSchema,
+  transactionListQuery,
+} from "../validation/transaction.schemas.js";
 
-const router = express.Router();
+const router = Router();
 
 router.use(protect);
 
-router.get("/", transactionController.getTransactionHistory);
-
-router.get("/:id", transactionController.getTransactionById);
-
-router.post("/", transactionController.createTransaction);
+router.get(
+  "/",
+  validate({ query: transactionListQuery }),
+  transactionController.getTransactionHistory,
+);
+router.get(
+  "/:id",
+  validate({ params: idParams(ErrorKeys.transactions.invalidId) }),
+  transactionController.getTransactionById,
+);
+router.post(
+  "/",
+  validate({ body: createTransferSchema }),
+  transactionController.createTransaction,
+);
 
 export default router;

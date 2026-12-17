@@ -1,42 +1,29 @@
-import { type Request, type Response, type NextFunction } from "express";
-import { verifyToken, type AuthTokenPayload } from "../utils/jwtHelper.js";
-import { Role } from "../enums/role.enum.js";
+import type { Request, RequestHandler } from "express";
 import { ErrorKeys } from "../constants/errorKeys.js";
-import { getUserById } from "../services/userService.js";
-import { ForbiddenError, UnauthorizedError } from "../utils/errors.js";
+import { Role } from "../enums/role.enum.js";
+import userRepository from "../repositories/userRepository.js";
+import { verifyAccessToken } from "../services/tokenService.js";
 import type { UserContext } from "../types/userContext.js";
+import { ACCESS_COOKIE } from "../utils/cookies.js";
+import { ForbiddenError, UnauthorizedError } from "../utils/errors.js";
 
-export interface AuthRequest<
-  P = any,
-  ResBody = any,
-  ReqBody = any,
-  ReqQuery = any,
-> extends Request<P, ResBody, ReqBody, ReqQuery> {
-  user?: UserContext;
-}
-
-const authenticate = async (req: AuthRequest, res: Response) => {
-  const token = req.cookies?.token;
-
-  if (!token) {
+async function authenticate(req: Request): Promise<UserContext> {
+  const token: unknown = req.cookies?.[ACCESS_COOKIE];
+  if (typeof token !== "string" || !token) {
     throw new UnauthorizedError(
       "No token provided",
       ErrorKeys.auth.tokenMissing,
     );
   }
 
-  let tokenPayload: AuthTokenPayload;
-  try {
-    tokenPayload = verifyToken(token);
-  } catch {
-    throw new UnauthorizedError("Invalid token", ErrorKeys.auth.tokenInvalid);
-  }
+  const { sub } = verifyAccessToken(token);
 
-  const user = await getUserById(tokenPayload.id);
+  // Loaded on every request so that blocking a user or changing their role
+  // takes effect immediately, not when their token expires.
+  const user = await userRepository.findById(sub);
   if (!user) {
-    throw new UnauthorizedError("User not found", ErrorKeys.users.userNotFound);
+    throw new UnauthorizedError("User not found", ErrorKeys.auth.tokenInvalid);
   }
-
   if (user.isBlocked) {
     throw new ForbiddenError(
       "User account is blocked",
@@ -44,35 +31,40 @@ const authenticate = async (req: AuthRequest, res: Response) => {
     );
   }
 
-  req.user = {
+  const context: UserContext = {
     id: user._id.toString(),
     username: user.username,
     role: user.role,
   };
-};
+  req.user = context;
+  return context;
+}
 
-export const protect = async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  await authenticate(req, res);
+export const protect: RequestHandler = async (req, _res, next) => {
+  await authenticate(req);
   next();
 };
 
-export const adminProtect = async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  await authenticate(req, res);
-
-  if (req.user?.role !== Role.ADMIN) {
+export const adminProtect: RequestHandler = async (req, _res, next) => {
+  const user = await authenticate(req);
+  if (user.role !== Role.ADMIN) {
     throw new ForbiddenError(
       "Admin privileges required",
       ErrorKeys.auth.forbiddenAccessToResource,
     );
   }
-
   next();
 };
+
+/** For handlers behind `protect`: returns the caller or fails loudly. */
+export function currentUser(req: {
+  user?: UserContext | undefined;
+}): UserContext {
+  if (!req.user) {
+    throw new UnauthorizedError(
+      "Authentication required",
+      ErrorKeys.auth.tokenMissing,
+    );
+  }
+  return req.user;
+}

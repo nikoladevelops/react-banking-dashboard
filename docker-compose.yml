@@ -1,0 +1,57 @@
+# Full stack:            docker compose up --build
+# Only the database:     docker compose up -d mongo
+services:
+  mongo:
+    image: mongo:8
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    # Initiates the single-node replica set on first start; healthy once it has a primary.
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 5s
+
+  api:
+    build: ./server
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5900
+      MONGO_URI: mongodb://mongo:27017/kestrel_bank?replicaSet=rs0&directConnection=true
+      FRONTEND_URL: http://localhost:8080
+      # Secrets come from a .env file next to this one (see README). The API refuses
+      # to start, listing what is missing, if any are absent.
+      # Served over plain HTTP locally; behind HTTPS in a real deployment.
+      COOKIE_SECURE: "false"
+      TRUST_PROXY: 1
+      JWT_SECRET: ${JWT_SECRET:-}
+      PII_HASH_KEY: ${PII_HASH_KEY:-}
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:-}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@kestrel.example}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+
+  web:
+    build:
+      context: ./client
+      args:
+        VITE_API_BASE_URL: /api
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  mongo-data:

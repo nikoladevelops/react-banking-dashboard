@@ -1,144 +1,168 @@
+import type { ClientSession, QueryFilter, Types } from "mongoose";
 import User, { type IUser } from "../models/User.js";
-import type CreateUserDTO from "../dtos/user/CreateUserDTO.js";
-import type UpdateUserDTO from "../dtos/user/UpdateUserDTO.js";
-import type { UserSearchFiltersDTO } from "../dtos/user/UserSearchFiltersDTO.js";
-import { BadRequestError, NotFoundError } from "../utils/errors.js";
-import { ErrorKeys } from "../constants/errorKeys.js";
+import type { Role } from "../enums/role.enum.js";
+import type { Pagination } from "../validation/common.js";
+
+export type NewUser = Pick<
+  IUser,
+  | "username"
+  | "password"
+  | "role"
+  | "egnEncrypted"
+  | "egnHash"
+  | "egnLast4"
+  | "fullNameCyrillic"
+  | "fullNameLatin"
+  | "email"
+  | "phone"
+  | "address"
+> &
+  Partial<Pick<IUser, "identityDocEncrypted" | "identityDocLast4">>;
+
+export type UserUpdate = Partial<
+  Omit<
+    NewUser,
+    "password" | "role" | "identityDocEncrypted" | "identityDocLast4"
+  > & {
+    /** null removes the field. */
+    identityDocEncrypted: string | null;
+    identityDocLast4: string | null;
+  }
+>;
+
+export interface UserFilters {
+  username?: RegExp;
+  email?: RegExp;
+  fullName?: RegExp;
+  egnHash?: string;
+  role?: Role;
+  isBlocked?: boolean;
+}
 
 class UserRepository {
-  async getAllUsers(): Promise<IUser[]> {
-    return await User.find().lean();
+  async findById(id: string | Types.ObjectId): Promise<IUser | null> {
+    return User.findById(id).lean<IUser>();
   }
 
-  async findById(id: string): Promise<IUser | null> {
-    return await User.findById(id).lean();
+  async findByIdWithPassword(id: string | Types.ObjectId) {
+    return User.findById(id).select("+password");
   }
 
   async findByUsername(username: string): Promise<IUser | null> {
-    return await User.findOne({ username });
+    return User.findOne({ username }).lean<IUser>();
+  }
+
+  async findByUsernameWithPassword(username: string) {
+    return User.findOne({ username }).select("+password");
   }
 
   async findByEmail(email: string): Promise<IUser | null> {
-    return await User.findOne({ email });
+    return User.findOne({ email: email.toLowerCase() }).lean<IUser>();
   }
 
-  async findUsers(filters: UserSearchFiltersDTO): Promise<IUser[]> {
-    const query: any = {};
-
-    if (filters.username) {
-      query.username = {
-        $regex: filters.username,
-        $options: "i",
-      };
-    }
-
-    if (filters.email) {
-      query.email = {
-        $regex: filters.email,
-        $options: "i",
-      };
-    }
-
-    if (filters.egn) {
-      query.egn = {
-        $regex: filters.egn,
-        $options: "i",
-      };
-    }
-
-    if (filters.fullNameCyrillic) {
-      query.fullNameCyrillic = {
-        $regex: filters.fullNameCyrillic,
-        $options: "i",
-      };
-    }
-
-    if (filters.fullNameLatin) {
-      query.fullNameLatin = {
-        $regex: filters.fullNameLatin,
-        $options: "i",
-      };
-    }
-
-    if (filters.role) {
-      query.role = {
-        $regex: filters.role,
-        $options: "i",
-      };
-    }
-
-    if (filters.isBlocked !== undefined) {
-      query.isBlocked = filters.isBlocked;
-    }
-
-    return await User.find(query);
+  async findByEgnHash(egnHash: string): Promise<IUser | null> {
+    return User.findOne({ egnHash }).lean<IUser>();
   }
 
-  async createUser(userData: CreateUserDTO): Promise<IUser> {
-    const user = new User(userData);
-    return await user.save();
+  async search(
+    filters: UserFilters,
+    page: Pagination,
+  ): Promise<{ items: IUser[]; total: number }> {
+    const query: QueryFilter<IUser> = {};
+    if (filters.username) query.username = filters.username;
+    if (filters.email) query.email = filters.email;
+    if (filters.fullName) {
+      query.$or = [
+        { fullNameLatin: filters.fullName },
+        { fullNameCyrillic: filters.fullName },
+      ];
+    }
+    if (filters.egnHash) query.egnHash = filters.egnHash;
+    if (filters.role) query.role = filters.role;
+    if (filters.isBlocked !== undefined) query.isBlocked = filters.isBlocked;
+
+    const [items, total] = await Promise.all([
+      User.find(query)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(page.offset)
+        .limit(page.limit)
+        .lean<IUser[]>(),
+      User.countDocuments(query),
+    ]);
+    return { items, total };
   }
 
-  async updateUser(
-    id: string,
-    updateData: UpdateUserDTO,
+  async create(data: NewUser): Promise<IUser> {
+    const user = await new User(data).save();
+    return user.toObject();
+  }
+
+  async update(id: string, data: UserUpdate): Promise<IUser | null> {
+    const $set: Record<string, unknown> = {};
+    const $unset: Record<string, 1> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value === null) $unset[key] = 1;
+      else if (value !== undefined) $set[key] = value;
+    }
+    return User.findByIdAndUpdate(
+      id,
+      { $set, ...(Object.keys($unset).length ? { $unset } : {}) },
+      { returnDocument: "after", runValidators: true },
+    ).lean<IUser>();
+  }
+
+  async delete(id: string): Promise<IUser | null> {
+    return User.findByIdAndDelete(id).lean<IUser>();
+  }
+
+  /** Atomic: returns null if the user was already in the requested state. */
+  async setBlocked(
+    id: Types.ObjectId,
+    isBlocked: boolean,
+    session: ClientSession,
   ): Promise<IUser | null> {
-    const user = await User.findById(id);
-
-    if (!user) {
-      return null;
-    }
-
-    (Object.keys(updateData) as Array<keyof UpdateUserDTO>).forEach((key) => {
-      const value = updateData[key];
-      if (value !== undefined) {
-        (user as any)[key] = value;
-      }
-    });
-
-    return await user.save();
+    return User.findOneAndUpdate(
+      { _id: id, isBlocked: !isBlocked },
+      { $set: { isBlocked } },
+      { returnDocument: "after", session },
+    ).lean<IUser>();
   }
 
-  async deleteUser(id: string): Promise<IUser | null> {
-    return await User.findByIdAndDelete(id);
-  }
+  async recordFailedLogin(
+    id: Types.ObjectId,
+    maxAttempts: number,
+    lockoutMs: number,
+  ): Promise<{ locked: boolean }> {
+    const user = await User.findByIdAndUpdate(
+      id,
+      { $inc: { failedLoginAttempts: 1 } },
+      { returnDocument: "after" },
+    ).lean<IUser>();
 
-  async blockUserByUsername(username: string): Promise<IUser> {
-    const user = await User.findOne({ username });
-    if (!user) {
-      throw new NotFoundError("User not found", ErrorKeys.users.userNotFound);
-    }
-
-    if (user.isBlocked) {
-      throw new BadRequestError(
-        "User is already blocked",
-        ErrorKeys.users.userAlreadyBlocked,
+    if (user && user.failedLoginAttempts >= maxAttempts) {
+      await User.updateOne(
+        { _id: id },
+        {
+          $set: {
+            lockUntil: new Date(Date.now() + lockoutMs),
+            failedLoginAttempts: 0,
+          },
+        },
       );
+      return { locked: true };
     }
-
-    await User.updateOne({ username }, { $set: { isBlocked: true } });
-
-    user.isBlocked = true;
-    return user;
+    return { locked: false };
   }
 
-  async unblockUserByUsername(username: string): Promise<IUser> {
-    const user = await User.findOne({ username });
-    if (!user) {
-      throw new NotFoundError("User not found", ErrorKeys.users.userNotFound);
-    }
+  async clearLoginFailures(id: Types.ObjectId): Promise<void> {
+    await User.updateOne(
+      { _id: id },
+      { $set: { failedLoginAttempts: 0 }, $unset: { lockUntil: 1 } },
+    );
+  }
 
-    if (!user.isBlocked) {
-      throw new BadRequestError(
-        "User is already active",
-        ErrorKeys.users.userAlreadyActive,
-      );
-    }
-
-    await User.updateOne({ username }, { $set: { isBlocked: false } });
-
-    user.isBlocked = false;
-    return user;
+  async count(filter: QueryFilter<IUser> = {}): Promise<number> {
+    return User.countDocuments(filter);
   }
 }
 
