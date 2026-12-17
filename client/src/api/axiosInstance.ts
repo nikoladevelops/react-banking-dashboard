@@ -23,10 +23,15 @@ const NO_REFRESH = [
 type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
 
 let refreshInFlight: Promise<void> | null = null;
-let onSessionExpired: (() => void) | null = null;
+/** Receives the translation key that explains why the session ended. */
+type SessionEndedHandler = (reason: string) => void;
+let onSessionExpired: SessionEndedHandler | null = null;
 
-/** Called once the refresh token is rejected too, i.e. the user must log in again. */
-export function setSessionExpiredHandler(handler: (() => void) | null) {
+/**
+ * Called when the user must log in again: the refresh token was rejected
+ * too, or an admin blocked the account while it was signed in.
+ */
+export function setSessionExpiredHandler(handler: SessionEndedHandler | null) {
   onSessionExpired = handler;
 }
 
@@ -47,18 +52,30 @@ function refreshSession(): Promise<void> {
 
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as RetriableConfig | undefined;
+  const isAuthEndpoint = NO_REFRESH.some((path) =>
+    config?.url?.startsWith(path),
+  );
+
+  // Blocked while signed in: every further request would fail the same way.
+  const errorCode = (error.response?.data as { errorCode?: string } | undefined)
+    ?.errorCode;
+  if (errorCode === "auth.accountBlocked" && !isAuthEndpoint) {
+    onSessionExpired?.("errors.auth.accountBlocked");
+    throw error;
+  }
+
   const skip =
     !config ||
     error.response?.status !== 401 ||
     config._retried ||
-    NO_REFRESH.some((path) => config.url?.startsWith(path));
+    isAuthEndpoint;
   if (skip) throw error;
 
   config._retried = true;
   try {
     await refreshSession();
   } catch {
-    onSessionExpired?.();
+    onSessionExpired?.("toasts.sessionExpired");
     throw error;
   }
   return api(config);

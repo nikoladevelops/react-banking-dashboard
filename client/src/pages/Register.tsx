@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm, type RegisterOptions } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import api from "../api/axiosInstance";
 import { fieldErrorsOf } from "../api/errors";
 import { Field } from "../components/ui/Field";
@@ -87,12 +87,18 @@ export default function Register() {
   const { t } = useTranslation();
   const setUser = useUserStore((state) => state.setUser);
   const [error, setError] = useState<unknown>(null);
+  // Arriving from the home page's "Open an account" box.
+  const prefilledEmail =
+    (useLocation().state as { email?: string } | null)?.email ?? "";
   const {
     register,
     handleSubmit,
     setError: setFieldError,
     formState: { errors, isSubmitting },
-  } = useForm<RegisterForm>({ mode: "onBlur" });
+  } = useForm<RegisterForm>({
+    mode: "onBlur",
+    defaultValues: { email: prefilledEmail },
+  });
 
   // Messages are translation keys, translated while rendering, so switching
   // language re-translates visible errors without re-validating.

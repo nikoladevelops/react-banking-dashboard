@@ -15,13 +15,13 @@ function App() {
   const fetchUser = useUserStore((state) => state.fetchUser);
 
   useEffect(() => {
-    // The refresh token was rejected too: drop the session everywhere. The
-    // route guards then send the user to the login page.
-    setSessionExpiredHandler(() => {
+    // The session cannot continue: drop it everywhere. The route guards then
+    // send the user to the login page.
+    setSessionExpiredHandler((reason) => {
       const wasLoggedIn = Boolean(useUserStore.getState().user);
       queryClient.clear();
       useUserStore.setState({ user: null });
-      if (wasLoggedIn) toast.info("toasts.sessionExpired");
+      if (wasLoggedIn) toast.info(reason);
     });
     fetchUser();
     return () => setSessionExpiredHandler(null);

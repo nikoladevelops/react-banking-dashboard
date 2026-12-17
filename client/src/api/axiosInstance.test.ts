@@ -69,7 +69,33 @@ describe("silent session refresh", () => {
     await expect(api.get("/accounts")).rejects.toMatchObject({
       response: { status: 401 },
     });
-    expect(onExpired).toHaveBeenCalledOnce();
+    expect(onExpired).toHaveBeenCalledExactlyOnceWith("toasts.sessionExpired");
+  });
+
+  it("ends the session when an admin blocked the account meanwhile", async () => {
+    const onExpired = vi.fn();
+    setSessionExpiredHandler(onExpired);
+    server.use(
+      http.get(`${API}/accounts`, () => fail(403, "auth.accountBlocked")),
+    );
+
+    await expect(api.get("/accounts")).rejects.toMatchObject({
+      response: { status: 403 },
+    });
+    expect(onExpired).toHaveBeenCalledExactlyOnceWith(
+      "errors.auth.accountBlocked",
+    );
+  });
+
+  it("leaves a blocked user's login error to the login form", async () => {
+    const onExpired = vi.fn();
+    setSessionExpiredHandler(onExpired);
+    server.use(
+      http.post(`${API}/auth/login`, () => fail(403, "auth.accountBlocked")),
+    );
+
+    await expect(api.post("/auth/login", {})).rejects.toBeDefined();
+    expect(onExpired).not.toHaveBeenCalled();
   });
 
   it("never refreshes for login failures or other errors", async () => {

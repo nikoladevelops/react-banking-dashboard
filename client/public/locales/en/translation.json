@@ -284,9 +284,7 @@
     "signup": {
       "label": "Email address",
       "placeholder": "Enter your email",
-      "signing": "Signing up...",
-      "notify": "Notify me",
-      "success": "Thanks - we'll be in touch!",
+      "notify": "Open an account",
       "error": "Please enter a valid email address."
     },
     "stats": {
