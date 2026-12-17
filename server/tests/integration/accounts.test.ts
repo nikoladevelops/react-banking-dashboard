@@ -32,14 +32,12 @@ describe("opening accounts", () => {
 
   it("cannot create money: an initial deposit is rejected", async () => {
     const { agent } = await signUp(app);
-    const res = await agent
-      .post("/api/accounts")
-      .send({
-        name: "Free money",
-        type: "savings",
-        currency: "EUR",
-        initialDeposit: 1_000_000,
-      });
+    const res = await agent.post("/api/accounts").send({
+      name: "Free money",
+      type: "savings",
+      currency: "EUR",
+      initialDeposit: 1_000_000,
+    });
     expect(res.status).toBe(400);
     expect(res.body.errorCode).toBe(ErrorKeys.validation.unknownField);
     expect(await Account.countDocuments()).toBe(0);

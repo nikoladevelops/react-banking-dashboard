@@ -20,6 +20,8 @@ export default mergeConfig(
           "src/**/*.d.ts",
           "src/**/*.test.{ts,tsx}",
         ],
+        // Floors just under the current numbers (static marketing pages are untested).
+        thresholds: { lines: 65, statements: 65, functions: 55, branches: 55 },
       },
     },
   }),
