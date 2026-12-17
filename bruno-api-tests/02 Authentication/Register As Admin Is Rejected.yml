@@ -1,0 +1,50 @@
+info:
+  name: Register As Admin Is Rejected
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "{{eveUsername}}",
+        "password": "{{userPassword}}",
+        "confirmPassword": "{{userPassword}}",
+        "email": "{{eveEmail}}",
+        "egn": "{{eveEgn}}",
+        "fullNameCyrillic": "Ева Зла",
+        "fullNameLatin": "Eve Evil",
+        "phone": "+359888123456",
+        "address": "1 Vitosha Blvd, Sofia",
+        "role": "admin"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const id = Math.random().toString(36).slice(2, 10);
+        const egn = String(Math.floor(1e9 + Math.random() * 8.9e9));
+        bru.setVar("eveUsername", "eve_" + id);
+        bru.setVar("eveEmail", "eve." + id + "@example.com");
+        bru.setVar("eveEgn", egn);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "validation.unknownField"
+
+docs: |-
+  Mass assignment: `role` is not a registration field, so the request is refused.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

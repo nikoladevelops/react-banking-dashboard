@@ -2,3 +2,5 @@ name: Local
 variables:
   - name: baseURL
     value: http://localhost:5900
+  - name: userPassword
+    value: Str0ng!pass

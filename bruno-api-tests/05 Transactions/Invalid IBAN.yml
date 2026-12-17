@@ -1,0 +1,33 @@
+info:
+  name: Invalid IBAN
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/transactions"
+  body:
+    type: json
+    data: |-
+      {
+        "fromAccountNumber": "{{aliceAccountNumber}}",
+        "toAccountNumber": "BG00KSTR00000000000000",
+        "amount": 1,
+        "title": "Typo"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "transactions.invalidIban"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

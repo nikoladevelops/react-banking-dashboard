@@ -1,0 +1,31 @@
+info:
+  name: Update Account Balance Is Rejected
+  type: http
+  seq: 7
+
+http:
+  method: PATCH
+  url: "{{baseURL}}/api/accounts/{{aliceAccountId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Rich",
+        "balance": 99999999
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "validation.unknownField"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

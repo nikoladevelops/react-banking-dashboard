@@ -1,0 +1,49 @@
+info:
+  name: Register Bob
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "{{bobUsername}}",
+        "password": "{{userPassword}}",
+        "confirmPassword": "{{userPassword}}",
+        "email": "{{bobEmail}}",
+        "egn": "{{bobEgn}}",
+        "fullNameCyrillic": "Боб Иванов",
+        "fullNameLatin": "Bob Ivanov",
+        "phone": "+359888123456",
+        "address": "1 Vitosha Blvd, Sofia"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const id = Math.random().toString(36).slice(2, 10);
+        const egn = String(Math.floor(1e9 + Math.random() * 8.9e9));
+        bru.setVar("bobUsername", "bob_" + id);
+        bru.setVar("bobEmail", "bob." + id + "@example.com");
+        bru.setVar("bobEgn", egn);
+    - type: after-response
+      code: |-
+        bru.setVar("bobId", res.getBody().data.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.data.role
+      operator: eq
+      value: "user"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

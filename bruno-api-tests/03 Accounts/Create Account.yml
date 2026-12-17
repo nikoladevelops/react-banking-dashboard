@@ -1,0 +1,40 @@
+info:
+  name: Create Account
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Everyday",
+        "type": "current",
+        "currency": "EUR"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("aliceAccountId", res.getBody().data.id);
+        bru.setVar("aliceAccountNumber", res.getBody().data.accountNumber);
+    - type: tests
+      code: |-
+        test("gets an IBAN and starts empty", () => {
+          expect(res.getBody().data.accountNumber).to.match(/^BG\d{2}KSTR\d{14}$/);
+          expect(res.getBody().data.balance).to.equal(0);
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

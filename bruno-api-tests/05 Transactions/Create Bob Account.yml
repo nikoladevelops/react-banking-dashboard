@@ -1,0 +1,34 @@
+info:
+  name: Create Bob Account
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Main",
+        "type": "current",
+        "currency": "EUR"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("bobAccountId", res.getBody().data.id);
+        bru.setVar("bobAccountNumber", res.getBody().data.accountNumber);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -1,0 +1,30 @@
+info:
+  name: Update Account
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: "{{baseURL}}/api/accounts/{{aliceAccountId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Daily spending"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.name
+      operator: eq
+      value: "Daily spending"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

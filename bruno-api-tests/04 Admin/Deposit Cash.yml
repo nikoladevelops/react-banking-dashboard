@@ -1,0 +1,34 @@
+info:
+  name: Deposit Cash
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/admin/accounts/{{aliceAccountId}}/deposit"
+  body:
+    type: json
+    data: |-
+      {
+        "amount": "20000.00",
+        "title": "Salary"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.data.type
+      operator: eq
+      value: "deposit"
+    - expression: res.body.data.amount
+      operator: eq
+      value: "2000000"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
