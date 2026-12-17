@@ -211,6 +211,18 @@ describe("query schemas", () => {
       ErrorKeys.users.updateFieldsRequired,
     );
   });
+
+  it("lets an admin clear the identity document on its own", () => {
+    const result = adminUpdateUserSchema.parse({ identityDoc: "" });
+    expect("identityDoc" in result).toBe(true);
+    expect(result.identityDoc).toBeUndefined();
+  });
+
+  it("does not touch the identity document when it is not sent", () => {
+    expect(
+      "identityDoc" in adminUpdateUserSchema.parse({ phone: "+359888123456" }),
+    ).toBe(false);
+  });
 });
 
 describe("toValidationError", () => {

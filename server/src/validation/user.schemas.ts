@@ -45,7 +45,9 @@ export const adminUpdateUserSchema = z
     ...profileFields,
   })
   .partial()
-  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+  // Counts keys that were sent: `identityDoc: ""` becomes undefined on
+  // purpose (it clears the document) and must still count as a change.
+  .refine((data) => Object.keys(data).length > 0, {
     error: ErrorKeys.users.updateFieldsRequired,
   });
 
