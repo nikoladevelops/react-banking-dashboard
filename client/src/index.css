@@ -5,32 +5,32 @@
 
 /* Optional custom styles below */
 body {
-    margin: 0;
+  margin: 0;
 }
 
 .nav-link.active {
-    color: #2563eb;
+  color: #2563eb;
 }
 .dark .nav-link.active {
-    color: #4ade80;
+  color: #4ade80;
 }
 
 @utility hover-themed {
-    &:hover {
-        color: #2563eb; /* text-blue-600 */
-    }
-    .dark &:hover {
-        color: #4ade80; /* text-green-400 */
-    }
+  &:hover {
+    color: #2563eb; /* text-blue-600 */
+  }
+  .dark &:hover {
+    color: #4ade80; /* text-green-400 */
+  }
 }
 
 @theme {
-    --font-noto-seriff: "Noto Serif", system-ui, sans-serif;
-    --color-custom-dark: #0c0e36;
+  --font-noto-seriff: "Noto Serif", system-ui, sans-serif;
+  --color-custom-dark: #0c0e36;
 }
 
 @layer base {
-    body {
-        font-family: var(--font-noto-seriff);
-    }
+  body {
+    font-family: var(--font-noto-seriff);
+  }
 }

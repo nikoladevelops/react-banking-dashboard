@@ -25,14 +25,12 @@ export const getPendingTransfers = withValidatedQuery<Pagination>(
   async (req, res) => {
     const { items, total, page } =
       await transactionService.listPendingTransfers(req.query);
-    res
-      .status(200)
-      .json(
-        successResponse(items.map(toAdminTransactionResponse), {
-          ...page,
-          total,
-        }),
-      );
+    res.status(200).json(
+      successResponse(items.map(toAdminTransactionResponse), {
+        ...page,
+        total,
+      }),
+    );
   },
 );
 

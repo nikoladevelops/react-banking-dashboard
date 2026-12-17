@@ -27,6 +27,8 @@ export default defineConfig({
       include: ["src/**/*.ts"],
       exclude: ["src/scripts/**", "src/server.ts", "src/**/*.d.ts"],
       reporter: ["text-summary", "html", "lcov"],
+      // Floors just under the current numbers: CI fails if coverage drops.
+      thresholds: { lines: 90, statements: 90, functions: 90, branches: 75 },
     },
   },
 });

@@ -1,11 +1,17 @@
-# Full stack:            docker compose up --build
-# Only the database:     docker compose up -d mongo
+# Whole stack at http://localhost:8080:
+#   cp .env.example .env    # then fill in the secrets
+#   docker compose up -d --build
+#   docker compose exec api node dist/scripts/seed-admin.js
+#
+# Only a database for local development (`npm run dev` in server/ and client/):
+#   docker compose up -d mongo
 services:
   mongo:
     image: mongo:8
+    # Transfers use multi-document transactions, which need a replica set.
     command: ["--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo-data:/data/db
     # Initiates the single-node replica set on first start; healthy once it has a primary.
@@ -31,11 +37,12 @@ services:
       PORT: 5900
       MONGO_URI: mongodb://mongo:27017/kestrel_bank?replicaSet=rs0&directConnection=true
       FRONTEND_URL: http://localhost:8080
-      # Secrets come from a .env file next to this one (see README). The API refuses
-      # to start, listing what is missing, if any are absent.
-      # Served over plain HTTP locally; behind HTTPS in a real deployment.
+      # Plain HTTP on localhost. Behind HTTPS in a real deployment: remove this.
       COOKIE_SECURE: "false"
+      # nginx sits in front: trust one proxy hop for client IPs (rate limits).
       TRUST_PROXY: 1
+      # Secrets from .env next to this file. The API refuses to start, listing
+      # what is missing, if any of them is absent or too weak.
       JWT_SECRET: ${JWT_SECRET:-}
       PII_HASH_KEY: ${PII_HASH_KEY:-}
       PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:-}
@@ -47,9 +54,11 @@ services:
     build:
       context: ./client
       args:
-        VITE_API_BASE_URL: /api
+        VITE_DEMO_USERNAME: ${VITE_DEMO_USERNAME:-}
+        VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "8080:80"
 
