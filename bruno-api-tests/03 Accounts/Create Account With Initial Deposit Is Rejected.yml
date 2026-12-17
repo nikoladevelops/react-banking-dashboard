@@ -1,0 +1,36 @@
+info:
+  name: Create Account With Initial Deposit Is Rejected
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/accounts"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Free money",
+        "type": "savings",
+        "currency": "EUR",
+        "initialDeposit": 1000000
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "validation.unknownField"
+
+docs: |-
+  Money only enters through a recorded cash deposit by an admin.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

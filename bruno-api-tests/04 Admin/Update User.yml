@@ -1,0 +1,30 @@
+info:
+  name: Update User
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: "{{baseURL}}/api/users/{{bobId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "phone": "+359 2 987 6543"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.phone
+      operator: eq
+      value: "+359 2 987 6543"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

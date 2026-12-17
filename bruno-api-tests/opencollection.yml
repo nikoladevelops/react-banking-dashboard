@@ -1,7 +1,8 @@
 opencollection: 1.0.0
 
 info:
-  name: api-react-banking-dashboard
+  name: Kestrel Bank API
+
 config:
   proxy:
     inherit: true
@@ -14,16 +15,6 @@ config:
         password: ""
       bypassProxy: ""
 
-request:
-  actions:
-    - type: set-variable
-      phase: after-response
-      selector:
-        expression: res.body._id
-        method: jsonq
-      variable:
-        name: userId
-        scope: runtime
 bundled: false
 extensions:
   bruno:

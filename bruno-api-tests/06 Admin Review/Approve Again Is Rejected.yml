@@ -1,0 +1,24 @@
+info:
+  name: Approve Again Is Rejected
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/admin/transactions/{{pendingTransactionId}}/approve"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "transactions.notPending"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

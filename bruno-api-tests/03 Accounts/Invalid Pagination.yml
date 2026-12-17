@@ -1,0 +1,24 @@
+info:
+  name: Invalid Pagination
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseURL}}/api/accounts?limit=abc"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "validation.invalidPagination"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

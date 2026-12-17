@@ -1,0 +1,54 @@
+info:
+  name: Register Alice
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "{{aliceUsername}}",
+        "password": "{{userPassword}}",
+        "confirmPassword": "{{userPassword}}",
+        "email": "{{aliceEmail}}",
+        "egn": "{{aliceEgn}}",
+        "fullNameCyrillic": "Алиса Петрова",
+        "fullNameLatin": "Alice Petrova",
+        "phone": "+359888123456",
+        "address": "1 Vitosha Blvd, Sofia"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const id = Math.random().toString(36).slice(2, 10);
+        const egn = String(Math.floor(1e9 + Math.random() * 8.9e9));
+        bru.setVar("aliceUsername", "alice_" + id);
+        bru.setVar("aliceEmail", "alice." + id + "@example.com");
+        bru.setVar("aliceEgn", egn);
+    - type: after-response
+      code: |-
+        bru.setVar("aliceId", res.getBody().data.id);
+    - type: tests
+      code: |-
+        test("does not echo personal data", () => {
+          expect(JSON.stringify(res.getBody())).to.not.contain(bru.getVar("aliceEgn"));
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+
+docs: |-
+  Registering signs the new user in: from here on the cookie jar holds Alice's session.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

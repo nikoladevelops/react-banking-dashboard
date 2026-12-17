@@ -1,0 +1,41 @@
+info:
+  name: Retry Same Transaction (Idempotent)
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/transactions"
+  headers:
+    - name: Idempotency-Key
+      value: "{{idempotencyKey}}"
+  body:
+    type: json
+    data: |-
+      {
+        "fromAccountNumber": "{{aliceAccountNumber}}",
+        "toAccountNumber": "{{bobAccountNumber}}",
+        "amount": 25.5,
+        "title": "Dinner",
+        "description": "Split the bill"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("returns the original transfer instead of a second one", () => {
+          expect(res.getHeader("idempotent-replayed")).to.equal("true");
+          expect(res.getBody().data.id).to.equal(bru.getVar("transactionId"));
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

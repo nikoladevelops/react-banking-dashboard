@@ -1,0 +1,12 @@
+{
+  "name": "kestrel-bank-api-tests",
+  "private": true,
+  "description": "End-to-end API tests (Bruno). Needs a running API and a seeded admin.",
+  "scripts": {
+    "test": "bru run \"01 Health\" \"02 Authentication\" \"03 Accounts\" \"04 Admin\" \"05 Transactions\" \"06 Admin Review\" \"07 Logout\" --env Local",
+    "test:ci": "bru run \"01 Health\" \"02 Authentication\" \"03 Accounts\" \"04 Admin\" \"05 Transactions\" \"06 Admin Review\" \"07 Logout\" --env Local --reporter-junit results.xml"
+  },
+  "devDependencies": {
+    "@usebruno/cli": "4.4.0"
+  }
+}

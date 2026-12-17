@@ -1,0 +1,50 @@
+info:
+  name: Create a Transaction
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/transactions"
+  headers:
+    - name: Idempotency-Key
+      value: "{{idempotencyKey}}"
+  body:
+    type: json
+    data: |-
+      {
+        "fromAccountNumber": "{{aliceAccountNumber}}",
+        "toAccountNumber": "{{bobAccountNumber}}",
+        "amount": 25.5,
+        "title": "Dinner",
+        "description": "Split the bill"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("idempotencyKey", "bruno-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+    - type: after-response
+      code: |-
+        bru.setVar("transactionId", res.getBody().data.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.data.amount
+      operator: eq
+      value: "2550"
+    - expression: res.body.data.status
+      operator: eq
+      value: "completed"
+    - expression: res.body.data.direction
+      operator: eq
+      value: "outgoing"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
