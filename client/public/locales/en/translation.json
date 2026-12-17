@@ -1,5 +1,8 @@
 {
-  "generic": { "lightMode": "Light Theme", "darkMode": "Dark Theme" },
+  "generic": {
+    "lightMode": "Light Theme",
+    "darkMode": "Dark Theme"
+  },
   "nav": {
     "home": "Home",
     "mobileApp": "Mobile App",
@@ -10,7 +13,7 @@
     "logout": "Logout",
     "register": "Register",
     "login": "Login",
-    "adminDashboard": "Admin Dashboard"
+    "adminDashboard": "Admin"
   },
   "reg-form": {
     "register": "Register",
@@ -23,12 +26,20 @@
     "email": "Email",
     "phone": "Phone",
     "address": "Address",
-    "egn": "EGN"
+    "egn": "EGN",
+    "haveAccount": "Already a customer?",
+    "loginLink": "Log in",
+    "passwordHint": "At least 8 characters, including a special character such as ! or ?"
   },
   "login-form": {
     "login": "Login",
     "username": "Username",
-    "password": "Password"
+    "password": "Password",
+    "demoTitle": "Just looking around?",
+    "demoText": "Use the demo customer account.",
+    "useDemo": "Fill in demo login",
+    "noAccount": "No account yet?",
+    "registerLink": "Open one in two minutes"
   },
   "common": {
     "cancel": "Cancel",
@@ -39,31 +50,54 @@
     "select": "Select...",
     "back": "Back",
     "submit": "Submit",
-    "retry": "Retry"
+    "retry": "Retry",
+    "close": "Close",
+    "confirm": "Confirm",
+    "loading": "Loading...",
+    "save": "Save",
+    "search": "Search",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "empty": "Nothing here yet.",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "actions": "Actions",
+    "optional": "optional"
   },
   "dashboard": {
     "accounts": {
       "title": "Accounts",
-      "newAccount": "New Account",
-      "accountNumber": "Account:",
-      "type": "Type:",
-      "status": "Status:",
-      "edit": "Edit",
-      "delete": "Delete",
+      "newAccount": "New account",
+      "accountNumber": "IBAN",
+      "type": "Type",
+      "status": "Status",
       "previous": "Previous",
       "next": "Next",
-      "page": "Page"
+      "page": "Page",
+      "rename": "Rename",
+      "close": "Close",
+      "empty": "You don't have any accounts yet. Open one to get started.",
+      "frozenNotice": "This account is frozen. Contact support to unfreeze it.",
+      "copyIban": "Copy IBAN"
     },
     "transactions": {
       "title": "Transactions",
-      "newTransaction": "New Transaction",
+      "newTransaction": "New transfer",
       "from": "From",
       "to": "To",
-      "noReference": "No Reference",
       "previous": "Previous",
       "next": "Next",
-      "page": "Page"
-    }
+      "page": "Page",
+      "cashDeposit": "Cash deposit",
+      "empty": "No transactions yet.",
+      "allAccounts": "All accounts",
+      "filterLabel": "Account",
+      "rejectedBecause": "Rejected: {{reason}}"
+    },
+    "greeting": "Hello, {{name}}",
+    "subtitle": "Here is where your money is.",
+    "totalBalance": "Total in {{currency}}"
   },
   "settings": {
     "title": "Settings",
@@ -79,7 +113,18 @@
     "active": "Active",
     "blocked": "Blocked",
     "block": "Block",
-    "unblock": "Unblock"
+    "unblock": "Unblock",
+    "phone": "Phone",
+    "address": "Address",
+    "personalData": "Personal details",
+    "personalDataNote": "To change your details, contact the bank.",
+    "security": "Security",
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmNewPassword": "Confirm new password",
+    "updatePassword": "Update password",
+    "lockedUntil": "Locked after failed logins until {{time}}"
   },
   "modals": {
     "createAccount": {
@@ -87,20 +132,14 @@
       "name": "Account Name",
       "type": "Type",
       "currency": "Currency",
-      "deposit": "Initial Deposit",
       "submit": "Create Account"
     },
     "editAccount": {
-      "title": "Edit Account",
+      "title": "Rename account",
       "name": "Account Name",
       "type": "Type",
       "currency": "Currency",
-      "submit": "Save Changes"
-    },
-    "deleteAccount": {
-      "title": "Delete Account",
-      "message": "Are you sure you want to delete this account? This action cannot be undone.",
-      "confirm": "Delete"
+      "submit": "Save"
     },
     "transaction": {
       "title": "New Transfer",
@@ -109,10 +148,33 @@
       "from": "From Account",
       "to": "To Account / IBAN",
       "amount": "Amount",
-      "titleField": "Title",
-      "descriptionField": "Description"
+      "titleField": "Payment reference",
+      "descriptionField": "Note for the recipient",
+      "available": "Available: {{amount}}",
+      "largeTransferNote": "Transfers of {{amount}} or more are checked by the bank before they reach the recipient.",
+      "ibanPlaceholder": "BG00 KSTR 0000 0000 0000 00"
     },
-    "confirmation": { "confirm": "Yes" }
+    "confirmation": {
+      "confirm": "Yes"
+    },
+    "closeAccount": {
+      "title": "Close account",
+      "message": "Closing an account is permanent. It must be empty, and its history stays available.",
+      "confirm": "Close account"
+    },
+    "deposit": {
+      "title": "Book a cash deposit",
+      "amount": "Amount",
+      "description": "Description",
+      "defaultDescription": "Cash deposit",
+      "submit": "Book deposit"
+    },
+    "reject": {
+      "title": "Reject transfer",
+      "message": "The money goes back to the sender. Tell them why:",
+      "reason": "Reason",
+      "submit": "Reject transfer"
+    }
   },
   "errors": {
     "auth": {
@@ -120,11 +182,11 @@
       "passwordRequired": "Password is required",
       "invalidCredentials": "Wrong username or password",
       "usernameAlreadyTaken": "Username is already taken",
-      "tokenMissing": "Token is missing",
-      "tokenInvalid": "Token is invalid",
+      "tokenMissing": "Please log in to continue",
+      "tokenInvalid": "Your session is no longer valid. Please log in again.",
       "required": "Field is required",
-      "usernameInvalid": "Username should contain at least 3 characters",
-      "passwordInvalid": "Password should contain at least 8 characters and include at least one special character",
+      "usernameInvalid": "3-30 characters: letters, digits, dots, dashes or underscores",
+      "passwordInvalid": "At least 8 characters (max 72 bytes), including a special character",
       "passwordsDoNotMatch": "Passwords do not match",
       "egnInvalid": "EGN should contain 10 digits",
       "nameCyrillicInvalid": "Name should contain only Cyrillic characters",
@@ -136,58 +198,86 @@
       "cantBlockOwnAccount": "You cannot block your own account",
       "cantUnblockOwnAccount": "You cannot unblock your own account",
       "forbiddenAccessToResource": "You do not have permission to access this resource",
-      "invalidRole": "Invalid role"
+      "tokenExpired": "Your session has expired. Please log in again.",
+      "refreshTokenInvalid": "Your session has ended. Please log in again.",
+      "refreshTokenReused": "For your safety, all sessions were signed out. Please log in again.",
+      "accountLocked": "Too many failed attempts. The account is locked for 15 minutes.",
+      "tooManyAttempts": "Too many attempts from your network. Please wait a few minutes.",
+      "currentPasswordIncorrect": "Current password is incorrect",
+      "newPasswordSameAsOld": "The new password must be different from the current one",
+      "identityDocInvalid": "5-20 letters or digits"
     },
     "users": {
       "userNotFound": "User not found",
       "invalidUserId": "Invalid user ID",
-      "usernameRequired": "Username is required",
-      "passwordRequired": "Password is required",
       "updateFieldsRequired": "The update fields are required",
       "userAlreadyBlocked": "User is already blocked",
-      "userAlreadyActive": "User is already active"
+      "userAlreadyActive": "User is already active",
+      "emailAlreadyTaken": "This email is already registered",
+      "egnAlreadyTaken": "This EGN is already registered",
+      "cantDeleteSelf": "You cannot delete your own account",
+      "hasAccounts": "The user still has bank accounts. Block them instead.",
+      "roleInvalid": "Invalid role"
     },
     "accounts": {
       "notFound": "Account not found",
       "invalidId": "Invalid account ID",
       "nameRequired": "Account name is required",
-      "typeRequired": "Account type is required",
       "typeInvalid": "Invalid account type",
-      "currencyRequired": "Currency is required",
       "currencyInvalid": "Invalid currency",
-      "initialDepositInvalid": "Invalid initial deposit",
-      "cannotDeleteNonZero": "Cannot delete account with non-zero balance",
-      "forbidden": "Access forbidden",
-      "invalidOwnerId": "Invalid owner ID"
+      "cannotDeleteNonZero": "Only an empty account can be closed",
+      "statusInvalid": "Invalid account status",
+      "hasPendingTransfers": "The account has transfers waiting for approval",
+      "notActive": "The account is not active",
+      "alreadyClosed": "The account is closed",
+      "limitReached": "You have reached the maximum number of open accounts"
     },
     "transactions": {
       "notFound": "Transaction not found",
       "invalidId": "Invalid transaction ID",
       "fromAccountRequired": "Source account is required",
       "toAccountRequired": "Destination account is required",
-      "amountRequired": "Amount is required",
-      "amountHasToBePositive": "Amount must be positive",
       "insufficientBalance": "Insufficient balance",
       "transferToSameAccountImpossible": "Cannot transfer to the same account",
       "currencyConversionImpossible": "Currency conversion not supported",
       "accountNotFound": "Account not found",
       "accountNotActive": "Account is not active",
       "forbidden": "Access forbidden",
-      "transferFailed": "Transfer failed"
+      "invalidIban": "This is not a valid IBAN",
+      "amountInvalid": "Enter an amount above 0 with at most 2 decimals",
+      "titleRequired": "Title is required (max 100 characters)",
+      "descriptionTooLong": "Description is too long (max 500 characters)",
+      "idempotencyKeyInvalid": "Invalid request key",
+      "idempotencyKeyReused": "This request was already used for a different transfer",
+      "notPending": "This transfer is no longer waiting for approval",
+      "cannotReviewOwn": "You cannot review a transfer you made yourself",
+      "rejectionReasonInvalid": "Give a reason of 3-200 characters"
     },
-    "validation": { "invalidData": "Invalid data provided" },
-    "server": { "internalServerError": "Internal server error" }
+    "validation": {
+      "invalidData": "Invalid data provided",
+      "invalidJson": "The request was malformed",
+      "invalidId": "Invalid identifier",
+      "unknownField": "The request contains fields that are not allowed",
+      "payloadTooLarge": "The request is too large",
+      "invalidPagination": "Invalid page",
+      "duplicateValue": "This value is already in use"
+    },
+    "server": {
+      "internalServerError": "Internal server error",
+      "routeNotFound": "Not found",
+      "tooManyRequests": "Too many requests. Please slow down."
+    },
+    "unexpected": "Something went wrong. Please try again.",
+    "network": "Cannot reach the server. Check your connection and try again."
   },
-
   "brand": {
-    "name": "Fibank"
+    "name": "Kestrel Bank"
   },
-
   "home": {
     "hero": {
-      "pretitle": "Welcome to Fibank",
+      "pretitle": "Welcome to Kestrel Bank",
       "title": "Modern banking that works for you",
-      "subtitle": "Fibank is built for the way you live today - fast, secure, and thoughtful banking with clear pricing and delightful tools to help you reach your goals.",
+      "subtitle": "Kestrel Bank is built for the way you live today - fast, secure, and thoughtful banking with clear pricing and delightful tools to help you reach your goals.",
       "ctaStart": "Get started - it's free",
       "ctaLearn": "Learn more"
     },
@@ -200,9 +290,18 @@
       "error": "Please enter a valid email address."
     },
     "stats": {
-      "customers": { "value": "120k+", "label": "Customers" },
-      "aum": { "value": "$2.4B", "label": "Assets under management" },
-      "countries": { "value": "12", "label": "Countries" }
+      "customers": {
+        "value": "120k+",
+        "label": "Customers"
+      },
+      "aum": {
+        "value": "$2.4B",
+        "label": "Assets under management"
+      },
+      "countries": {
+        "value": "12",
+        "label": "Countries"
+      }
     },
     "card": {
       "type": "Checking",
@@ -220,14 +319,14 @@
     },
     "features": {
       "title": "Designed for real life",
-      "subtitle": "From everyday spending to long-term savings, Fibank brings you modern tools and human support.",
+      "subtitle": "From everyday spending to long-term savings, Kestrel Bank brings you modern tools and human support.",
       "secure": {
         "title": "Secure by design",
         "desc": "Bank-level encryption, multi-factor authentication, and real-time fraud monitoring keep your money safe."
       },
       "fast": {
         "title": "Fast transfers",
-        "desc": "Instant transfers between Fibank accounts and fast settlement to external banks."
+        "desc": "Instant transfers between Kestrel Bank accounts and fast settlement to external banks."
       },
       "mobile": {
         "title": "Mobile-first experience",
@@ -260,7 +359,7 @@
         "cta": "Start saving"
       },
       "premium": {
-        "title": "Fibank Premium",
+        "title": "Kestrel Bank Premium",
         "desc": "Priority support, boosted rates, and exclusive benefits.",
         "price": "$12 / mo",
         "feature1": "Higher interest rates",
@@ -291,24 +390,23 @@
     },
     "testimonials": {
       "title": "What customers say",
-      "1": "\"Fibank made switching banks painless - and the app is actually delightful to use.\"",
+      "1": "\"Kestrel Bank made switching banks painless - and the app is actually delightful to use.\"",
       "2": "\"Great rates on savings and support that responds. Highly recommend.\"",
-      "3": "\"I use Fibank every day for budgeting and paying bills - it's reliable and fast.\""
+      "3": "\"I use Kestrel Bank every day for budgeting and paying bills - it's reliable and fast.\""
     },
     "faq": {
       "title": "Frequently asked questions",
       "q1": "How long does it take to open an account?",
-      "a1": "Opening a Fibank account is quick. Most customers are approved within minutes and can start using their accounts right away.",
+      "a1": "Opening a Kestrel Bank account is quick. Most customers are approved within minutes and can start using their accounts right away.",
       "q2": "Is my money insured?",
-      "a2": "Yes - Fibank partners with insured institutions to ensure deposits are protected according to applicable regulations.",
+      "a2": "Yes - Kestrel Bank partners with insured institutions to ensure deposits are protected according to applicable regulations.",
       "q3": "Can I connect my accounts to third-party services?",
-      "a3": "You can securely connect your Fibank accounts to authorized third-party apps via our APIs and integrations."
+      "a3": "You can securely connect your Kestrel Bank accounts to authorized third-party apps via our APIs and integrations."
     }
   },
-
   "about": {
     "hero": {
-      "title": "About Fibank",
+      "title": "About Kestrel Bank",
       "subtitle": "We build modern banking for everyone, with transparency and care."
     },
     "mission": {
@@ -325,9 +423,12 @@
       "title": "The team",
       "content": "A small team of engineers, designers, and bankers dedicated to great products."
     },
-    "cta": { "title": "Join us", "button": "Careers" },
+    "cta": {
+      "title": "Join us",
+      "button": "Careers"
+    },
     "why": {
-      "title": "Why Fibank",
+      "title": "Why Kestrel Bank",
       "p1": "We focus on security and user experience.",
       "p2": "Transparent pricing and no hidden fees.",
       "p3": "Fast onboarding and human support when you need it."
@@ -350,7 +451,6 @@
       }
     }
   },
-
   "help": {
     "hero": {
       "title": "Help & Support",
@@ -358,7 +458,7 @@
     },
     "support": {
       "title": "Contact support",
-      "content": "Email us at support@fibank.example or call +1 (555) 123-4567.",
+      "content": "Email us at support@kestrel.example or call +1 (555) 123-4567.",
       "hours": "Support hours: Mon-Fri 8:00-18:00 UTC"
     },
     "faq": {
@@ -371,10 +471,9 @@
       "a3": "Contact support immediately and freeze your card."
     }
   },
-
   "mobile": {
     "hero": {
-      "title": "Fibank on mobile",
+      "title": "Kestrel Bank on mobile",
       "subtitle": "Banking on the go: fast, secure, and delightful."
     },
     "features": {
@@ -383,30 +482,29 @@
       "f2": "Remote check deposit",
       "f3": "Secure biometric login"
     },
-    "cta": { "download": "Download the app" },
+    "cta": {
+      "download": "Download the app"
+    },
     "store": {
       "ios": "Download on the App Store",
       "android": "Get it on Google Play"
     }
   },
-
   "notfound": {
     "code": "404",
     "message": "Page not found",
     "goHome": "Go home"
   },
-
   "loading": {
     "loading": "Loading...",
     "message": "Please wait while we load your content."
   },
-
   "terms": {
     "title": "Terms and Conditions",
     "intro": "These are sample terms. Replace with your legal text.",
     "section1": {
       "title": "Usage",
-      "content": "By using Fibank you agree to these terms."
+      "content": "By using Kestrel Bank you agree to these terms."
     },
     "section2": {
       "title": "Privacy",
@@ -414,16 +512,15 @@
     },
     "liability": {
       "title": "Liability",
-      "content": "Fibank is not liable for indirect damages - please consult the full terms."
+      "content": "Kestrel Bank is not liable for indirect damages - please consult the full terms."
     },
     "governing": {
       "title": "Governing law",
-      "content": "These terms are governed by the laws of the jurisdiction where Fibank operates."
+      "content": "These terms are governed by the laws of the jurisdiction where Kestrel Bank operates."
     }
   },
-
   "footer": {
-    "title": "Fibank",
+    "title": "Kestrel Bank",
     "description": "Simple banking, thoughtful tools, and a team that cares.",
     "product": {
       "title": "Product",
@@ -439,5 +536,99 @@
     },
     "rights": "All rights reserved",
     "built": "Built with care • Terms • Privacy"
+  },
+  "accountTypes": {
+    "checking": "Checking",
+    "savings": "Savings",
+    "current": "Current",
+    "business": "Business",
+    "free_current": "Free current"
+  },
+  "accountStatus": {
+    "active": "Active",
+    "frozen": "Frozen",
+    "closed": "Closed"
+  },
+  "transactionStatus": {
+    "pending": "Waiting for approval",
+    "completed": "Completed",
+    "rejected": "Rejected"
+  },
+  "toasts": {
+    "accountCreated": "Account opened",
+    "accountRenamed": "Account renamed",
+    "accountClosed": "Account closed",
+    "transferCompleted": "Transfer sent",
+    "transferPending": "Transfer submitted: the bank will review it",
+    "passwordChanged": "Password changed. Your other devices were signed out.",
+    "depositBooked": "Deposit booked",
+    "transferApproved": "Transfer approved",
+    "transferRejected": "Transfer rejected and refunded",
+    "accountFrozen": "Account frozen",
+    "accountUnfrozen": "Account unfrozen",
+    "userBlocked": "User blocked",
+    "userUnblocked": "User unblocked",
+    "sessionExpired": "Your session has ended. Please log in again."
+  },
+  "admin": {
+    "title": "Admin dashboard",
+    "stats": {
+      "customers": "Users",
+      "blocked": "Blocked",
+      "activeAccounts": "Active accounts",
+      "frozenAccounts": "Frozen accounts",
+      "pending": "Pending approvals",
+      "holdings": "Holdings in {{currency}}"
+    },
+    "pending": {
+      "title": "Transfers waiting for approval",
+      "empty": "Nothing to review.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "requested": "Requested"
+    },
+    "users": {
+      "title": "Users",
+      "username": "Username",
+      "email": "Email",
+      "egn": "Exact EGN",
+      "onlyBlocked": "Only blocked",
+      "name": "Name",
+      "status": "Status",
+      "role": "Role",
+      "joined": "Joined",
+      "view": "Open",
+      "empty": "No users match."
+    },
+    "audit": {
+      "title": "Audit log",
+      "empty": "No admin actions yet.",
+      "actions": {
+        "user.created": "created user",
+        "user.updated": "updated user",
+        "user.deleted": "deleted user",
+        "user.blocked": "blocked user",
+        "user.unblocked": "unblocked user",
+        "account.statusChanged": "changed account status",
+        "deposit.booked": "booked a deposit",
+        "transfer.approved": "approved a transfer",
+        "transfer.rejected": "rejected a transfer"
+      }
+    },
+    "reconciliation": {
+      "title": "Ledger check",
+      "description": "Recomputes every balance from the transaction history.",
+      "ok": "All {{count}} balances match their history.",
+      "mismatch": "{{count}} account(s) do not match their history!",
+      "run": "Run again"
+    },
+    "userInfo": {
+      "back": "Back to admin dashboard",
+      "accounts": "Accounts",
+      "noAccounts": "This user has no accounts.",
+      "freeze": "Freeze",
+      "unfreeze": "Unfreeze",
+      "deposit": "Deposit"
+    }
   }
 }

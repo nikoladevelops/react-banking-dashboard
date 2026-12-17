@@ -23,10 +23,10 @@ const Help = () => {
           </p>
           <div className="mt-4">
             <a
-              href="mailto:support@fibank.example"
+              href="mailto:support@kestrel.example"
               className="text-indigo-600 hover:underline dark:text-green-400"
             >
-              support@fibank.example
+              support@kestrel.example
             </a>
           </div>
         </section>

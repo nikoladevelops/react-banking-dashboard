@@ -1,20 +1,22 @@
 import { useTranslation } from "react-i18next";
 
-const LanguageSwitcher: React.FC = () => {
+/**
+ * `i18n.language` is whatever the browser reported ("en-US", "bg-BG"...);
+ * `resolvedLanguage` is the supported language actually in use ("en", "bg").
+ */
+export default function LanguageSwitcher() {
   const { i18n } = useTranslation();
-
-  const toggleLanguage = () => {
-    const nextLang = i18n.language === "en" ? "bg" : "en";
-    i18n.changeLanguage(nextLang);
-  };
+  const isBulgarian = i18n.resolvedLanguage === "bg";
 
   return (
-    <div className="hover-themed transition-colors flex justify-center items-center">
-      <button onClick={() => toggleLanguage()}>
-        {i18n.language === "en" ? "Български" : "English"}
+    <div className="flex items-center justify-center transition-colors hover-themed">
+      <button
+        type="button"
+        lang={isBulgarian ? "en" : "bg"}
+        onClick={() => i18n.changeLanguage(isBulgarian ? "en" : "bg")}
+      >
+        {isBulgarian ? "English" : "Български"}
       </button>
     </div>
   );
-};
-
-export default LanguageSwitcher;
+}

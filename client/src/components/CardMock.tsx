@@ -1,5 +1,5 @@
 export default function CardMock({
-  title = "Fibank - Checking",
+  title = "Kestrel Bank · Current",
   balance = "$6,421.82",
 }: {
   title?: string;

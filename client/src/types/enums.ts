@@ -14,6 +14,7 @@ export const AccountStatus = {
 } as const;
 export type AccountStatus = (typeof AccountStatus)[keyof typeof AccountStatus];
 
+/** BGN only exists on accounts opened before the euro switch. */
 export const Currency = {
   BGN: "BGN",
   EUR: "EUR",
@@ -22,10 +23,15 @@ export const Currency = {
 } as const;
 export type Currency = (typeof Currency)[keyof typeof Currency];
 
+export const OPENABLE_CURRENCIES: Currency[] = [
+  Currency.EUR,
+  Currency.USD,
+  Currency.GBP,
+];
+
 export const TransactionStatus = {
   PENDING: "pending",
   COMPLETED: "completed",
-  FAILED: "failed",
   REJECTED: "rejected",
 } as const;
 export type TransactionStatus =

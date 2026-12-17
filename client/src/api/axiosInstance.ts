@@ -1,15 +1,67 @@
-import axios from "axios";
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 
-const baseURL = import.meta.env.VITE_API_BASE_URL;
+/** Same-origin "/api" unless the API lives elsewhere (e.g. Vite dev server). */
+const baseURL = import.meta.env.VITE_API_BASE_URL || "/api";
 
-if (!baseURL) {
-  throw new Error("VITE_API_BASE_URL is not defined as environment variable");
-}
-
-const axiosInstance = axios.create({
+const api = axios.create({
   baseURL,
   withCredentials: true,
-  timeout: 10000,
+  timeout: 15_000,
 });
 
-export default axiosInstance;
+/**
+ * Endpoints whose 401 means "wrong credentials" or "no session": retrying
+ * them after a refresh would be pointless or loop forever.
+ */
+const NO_REFRESH = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+];
+
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+
+let refreshInFlight: Promise<void> | null = null;
+let onSessionExpired: (() => void) | null = null;
+
+/** Called once the refresh token is rejected too, i.e. the user must log in again. */
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  onSessionExpired = handler;
+}
+
+/**
+ * Access tokens live 15 minutes. When one expires, the first failing request
+ * asks for a new pair and every other request that failed meanwhile waits for
+ * that same refresh (single flight), then all of them are retried once.
+ */
+function refreshSession(): Promise<void> {
+  refreshInFlight ??= api
+    .post("/auth/refresh")
+    .then(() => undefined)
+    .finally(() => {
+      refreshInFlight = null;
+    });
+  return refreshInFlight;
+}
+
+api.interceptors.response.use(undefined, async (error: AxiosError) => {
+  const config = error.config as RetriableConfig | undefined;
+  const skip =
+    !config ||
+    error.response?.status !== 401 ||
+    config._retried ||
+    NO_REFRESH.some((path) => config.url?.startsWith(path));
+  if (skip) throw error;
+
+  config._retried = true;
+  try {
+    await refreshSession();
+  } catch {
+    onSessionExpired?.();
+    throw error;
+  }
+  return api(config);
+});
+
+export default api;

@@ -1,234 +1,299 @@
-import { useState, useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import type { AxiosError } from "axios";
-import { useAccounts } from "../../hooks/useAccountHooks.js";
-import { useCreateTransaction } from "../../hooks/useTransactionHooks.js";
-import { type ApiResponse } from "../../types/apiResponse.js";
-import { Currency } from "../../types/enums.js";
+import { useAllAccounts } from "../../hooks/useAccountHooks";
+import { usePublicConfig } from "../../hooks/useConfig";
+import { useCreateTransfer } from "../../hooks/useTransactionHooks";
+import { toast } from "../../toastStore";
+import { AccountStatus, TransactionStatus } from "../../types/enums";
+import { formatIban, isValidIban, normalizeIban } from "../../utility/iban";
+import { newIdempotencyKey } from "../../utility/idempotency";
+import { centsToDecimal, formatMoney, parseAmount } from "../../utility/money";
+import { Field } from "../ui/Field";
+import { Modal } from "../ui/Modal";
+import { FormError } from "../ui/States";
+import { button, inputClass } from "../ui/styles";
 
-interface CreateTransactionModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
+type TransferMode = "external" | "internal";
 
-export interface TransactionFormValues {
+interface FormValues {
   fromAccountNumber: string;
   toAccountNumber: string;
-  amount: number;
-  currency: string;
+  amount: string;
   title: string;
   description: string;
 }
 
-type TransferMode = "internal" | "external";
-
 export const CreateTransactionModal = ({
-  isOpen,
   onClose,
-}: CreateTransactionModalProps) => {
-  const { t } = useTranslation();
-  const { data: accounts = [] } = useAccounts(100, 0);
-  const { mutate: createTransaction, isPending } = useCreateTransaction();
+}: {
+  onClose: () => void;
+}) => {
+  const { t, i18n } = useTranslation();
+  const { data: accounts = [] } = useAllAccounts();
+  const { data: config } = usePublicConfig();
+  const transfer = useCreateTransfer();
+  const [mode, setMode] = useState<TransferMode>("external");
+  // One key per opened form: a double click or a retry after a timeout is
+  // recognised by the API as the same transfer and never sent twice.
+  const [idempotencyKey] = useState(newIdempotencyKey);
 
-  const [mode, setMode] = useState<TransferMode | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [selectedSourceAccount, setSelectedSourceAccount] =
-    useState<string>("");
+  const {
+    register,
+    handleSubmit,
+    control,
+    setValue,
+    formState: { errors },
+  } = useForm<FormValues>({
+    defaultValues: {
+      fromAccountNumber: "",
+      toAccountNumber: "",
+      amount: "",
+      title: "",
+      description: "",
+    },
+  });
 
-  const { register, handleSubmit, reset, setValue } =
-    useForm<TransactionFormValues>({
-      defaultValues: {
-        fromAccountNumber: "",
-        toAccountNumber: "",
-        amount: 0,
-        currency: Currency.USD,
-        title: "",
-        description: "",
-      },
-    });
+  const fromAccountNumber = useWatch({ control, name: "fromAccountNumber" });
+  const amount = useWatch({ control, name: "amount" });
+  const activeAccounts = accounts.filter(
+    (a) => a.status === AccountStatus.ACTIVE,
+  );
+  const source = activeAccounts.find(
+    (a) => a.accountNumber === fromAccountNumber,
+  );
+  const internalTargets = activeAccounts.filter(
+    (a) =>
+      a.accountNumber !== source?.accountNumber &&
+      (!source || a.currency === source.currency),
+  );
+  const amountCents = parseAmount(amount);
+  const needsApproval =
+    config &&
+    amountCents !== null &&
+    amountCents >= config.largeTransferThresholdCents;
+  const money = (cents: number, currency: string) =>
+    formatMoney(cents, currency, i18n.language);
 
-  useEffect(() => {
+  const switchMode = (next: TransferMode) => {
+    setMode(next);
     setValue("toAccountNumber", "");
-  }, [mode, setValue]);
-
-  const handleClose = () => {
-    reset();
-    setMode(null);
-    setErrorMessage(null);
-    setSelectedSourceAccount("");
-    onClose();
   };
 
-  const onSubmit = (data: TransactionFormValues) => {
-    setErrorMessage(null);
-
-    const selectedAccount = accounts.find(
-      (acc) => acc.accountNumber === data.fromAccountNumber,
-    );
-
-    const payload = {
-      fromAccountNumber: data.fromAccountNumber,
-      toAccountNumber: data.toAccountNumber,
-      amount: data.amount,
-      currency: selectedAccount ? selectedAccount.currency : data.currency,
-      title: data.title,
-      description: data.description,
-    };
-
-    createTransaction(payload, {
-      onSuccess: handleClose,
-      onError: (err: Error) => {
-        const axiosError = err as AxiosError<ApiResponse>;
-        setErrorMessage(
-          axiosError.response?.data?.errorCode || "transferFailed",
-        );
+  const onSubmit = (data: FormValues) => {
+    const cents = parseAmount(data.amount);
+    if (cents === null) return;
+    transfer.mutate(
+      {
+        idempotencyKey,
+        input: {
+          fromAccountNumber: data.fromAccountNumber,
+          toAccountNumber: normalizeIban(data.toAccountNumber),
+          amount: centsToDecimal(cents),
+          title: data.title.trim(),
+          ...(data.description.trim()
+            ? { description: data.description.trim() }
+            : {}),
+        },
       },
-    });
+      {
+        onSuccess: (tx) => {
+          toast.success(
+            tx.status === TransactionStatus.PENDING
+              ? "toasts.transferPending"
+              : "toasts.transferCompleted",
+          );
+          onClose();
+        },
+      },
+    );
   };
 
-  if (!isOpen) return null;
+  const tab = (value: TransferMode, label: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={mode === value}
+      onClick={() => switchMode(value)}
+      className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+        mode === value
+          ? "bg-white text-gray-900 shadow dark:bg-gray-700 dark:text-white"
+          : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+      }`}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-      onClick={handleClose}
-    >
+    <Modal title={t("modals.transaction.title")} onClose={onClose} size="lg">
       <div
-        className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl dark:bg-custom-dark"
-        onClick={(e) => e.stopPropagation()}
+        role="tablist"
+        className="mb-5 flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-800"
       >
-        <h2 className="mb-6 text-xl font-bold text-gray-900 dark:text-white">
-          {t("modals.transaction.title")}
-        </h2>
-
-        {!mode ? (
-          <div className="grid grid-cols-2 gap-4">
-            <button
-              type="button"
-              onClick={() => setMode("internal")}
-              className="rounded border p-4 hover:bg-gray-100 dark:border-gray-700 dark:text-white dark:hover:bg-gray-800"
-            >
-              {t("modals.transaction.myAccounts")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("external")}
-              className="rounded border p-4 hover:bg-gray-100 dark:border-gray-700 dark:text-white dark:hover:bg-gray-800"
-            >
-              {t("modals.transaction.otherUser")}
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-900 dark:text-gray-300">
-                {t("modals.transaction.from")}
-              </label>
-              <select
-                {...register("fromAccountNumber", {
-                  required: true,
-                  onChange: (e) => setSelectedSourceAccount(e.target.value),
-                })}
-                className="mt-1 w-full rounded border border-gray-300 p-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              >
-                <option value="">{t("common.select")}</option>
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.accountNumber}>
-                    {acc.name} ({acc.accountNumber})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-900 dark:text-gray-300">
-                {t("modals.transaction.to")}
-              </label>
-              {mode === "internal" ? (
-                <select
-                  {...register("toAccountNumber", { required: true })}
-                  className="mt-1 w-full rounded border border-gray-300 p-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                >
-                  <option value="">{t("common.select")}</option>
-                  {accounts
-                    .filter((a) => a.accountNumber !== selectedSourceAccount)
-                    .map((acc) => (
-                      <option key={acc.id} value={acc.accountNumber}>
-                        {acc.name} ({acc.accountNumber})
-                      </option>
-                    ))}
-                </select>
-              ) : (
-                <input
-                  {...register("toAccountNumber", { required: true })}
-                  placeholder="IBAN"
-                  className="mt-1 w-full rounded border border-gray-300 p-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-900 dark:text-gray-300">
-                {t("modals.transaction.titleField")}
-              </label>
-              <input
-                {...register("title", { required: true })}
-                className="mt-1 w-full rounded border border-gray-300 p-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-900 dark:text-gray-300">
-                {t("modals.transaction.descriptionField")}
-              </label>
-              <textarea
-                {...register("description")}
-                className="mt-1 w-full rounded border border-gray-300 p-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-900 dark:text-gray-300">
-                {t("modals.transaction.amount")}
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                {...register("amount", {
-                  valueAsNumber: true,
-                  required: true,
-                  min: 0.01,
-                })}
-                className="mt-1 w-full rounded border border-gray-300 p-2 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              />
-            </div>
-
-            {errorMessage && (
-              <p className="text-sm font-semibold text-red-500">
-                {t(`errors.${errorMessage}`)}
-              </p>
-            )}
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setMode(null)}
-                className="px-4 py-2 text-gray-600 dark:text-gray-400"
-              >
-                {t("common.back")}
-              </button>
-              <button
-                type="submit"
-                disabled={isPending}
-                className="rounded bg-blue-600 px-4 py-2 text-white disabled:bg-gray-500"
-              >
-                {isPending ? t("common.processing") : t("common.submit")}
-              </button>
-            </div>
-          </form>
-        )}
+        {tab("external", t("modals.transaction.otherUser"))}
+        {tab("internal", t("modals.transaction.myAccounts"))}
       </div>
-    </div>
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <Field
+          label={t("modals.transaction.from")}
+          required
+          error={
+            errors.fromAccountNumber?.message &&
+            t(errors.fromAccountNumber.message)
+          }
+          hint={
+            source
+              ? t("modals.transaction.available", {
+                  amount: money(source.balance, source.currency),
+                })
+              : undefined
+          }
+        >
+          <select
+            {...register("fromAccountNumber", {
+              required: "errors.transactions.fromAccountRequired",
+            })}
+            className={inputClass}
+          >
+            <option value="">{t("common.select")}</option>
+            {activeAccounts.map((account) => (
+              <option key={account.id} value={account.accountNumber}>
+                {account.name} · {money(account.balance, account.currency)}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field
+          label={t("modals.transaction.to")}
+          required
+          error={
+            errors.toAccountNumber?.message && t(errors.toAccountNumber.message)
+          }
+        >
+          {mode === "internal" ? (
+            <select
+              {...register("toAccountNumber", {
+                required: "errors.transactions.toAccountRequired",
+              })}
+              className={inputClass}
+            >
+              <option value="">{t("common.select")}</option>
+              {internalTargets.map((account) => (
+                <option key={account.id} value={account.accountNumber}>
+                  {account.name} ({formatIban(account.accountNumber)})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              {...register("toAccountNumber", {
+                required: "errors.transactions.toAccountRequired",
+                validate: (value, values) => {
+                  if (!isValidIban(value))
+                    return "errors.transactions.invalidIban";
+                  if (normalizeIban(value) === values.fromAccountNumber) {
+                    return "errors.transactions.transferToSameAccountImpossible";
+                  }
+                  return true;
+                },
+                onBlur: (event) => {
+                  if (isValidIban(event.target.value)) {
+                    setValue("toAccountNumber", formatIban(event.target.value));
+                  }
+                },
+              })}
+              placeholder={t("modals.transaction.ibanPlaceholder")}
+              autoComplete="off"
+              spellCheck={false}
+              className={`${inputClass} font-mono uppercase`}
+            />
+          )}
+        </Field>
+
+        <Field
+          label={`${t("modals.transaction.amount")}${source ? ` (${source.currency})` : ""}`}
+          required
+          error={errors.amount?.message && t(errors.amount.message)}
+        >
+          <input
+            {...register("amount", {
+              validate: (value) => {
+                const cents = parseAmount(value);
+                if (cents === null) return "errors.transactions.amountInvalid";
+                if (source && cents > source.balance) {
+                  return "errors.transactions.insufficientBalance";
+                }
+                return true;
+              },
+            })}
+            inputMode="decimal"
+            placeholder="0.00"
+            autoComplete="off"
+            className={inputClass}
+          />
+        </Field>
+
+        {needsApproval && config && (
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            {t("modals.transaction.largeTransferNote", {
+              amount: money(
+                config.largeTransferThresholdCents,
+                source?.currency ?? "EUR",
+              ),
+            })}
+          </p>
+        )}
+
+        <Field
+          label={t("modals.transaction.titleField")}
+          required
+          error={errors.title?.message && t(errors.title.message)}
+        >
+          <input
+            {...register("title", {
+              validate: (value) =>
+                (value.trim().length > 0 && value.trim().length <= 100) ||
+                "errors.transactions.titleRequired",
+            })}
+            maxLength={100}
+            className={inputClass}
+          />
+        </Field>
+
+        <Field
+          label={`${t("modals.transaction.descriptionField")} (${t("common.optional")})`}
+          error={errors.description?.message && t(errors.description.message)}
+        >
+          <textarea
+            {...register("description", {
+              maxLength: {
+                value: 500,
+                message: "errors.transactions.descriptionTooLong",
+              },
+            })}
+            rows={2}
+            className={inputClass}
+          />
+        </Field>
+
+        <FormError error={transfer.error} />
+
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" onClick={onClose} className={button.secondary}>
+            {t("common.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={transfer.isPending}
+            className={button.primary}
+          >
+            {transfer.isPending ? t("common.processing") : t("common.submit")}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 };

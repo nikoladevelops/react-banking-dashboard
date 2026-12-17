@@ -1,29 +1,17 @@
-import { Navigate } from "react-router";
-import { useUserStore } from "../../userStore";
 import { type ReactNode } from "react";
+import { Navigate, useLocation } from "react-router";
 import Loading from "../../pages/Loading";
+import { useUserStore } from "../../userStore";
 
-interface GuestOnlyRouteProps {
-  children: ReactNode;
-  redirectTo?: string;
-}
-
-export default function GuestOnlyRoute({
-  children,
-  redirectTo = "/profile",
-}: GuestOnlyRouteProps) {
+export default function GuestOnlyRoute({ children }: { children: ReactNode }) {
   const user = useUserStore((state) => state.user);
+  const location = useLocation();
 
-  // Still loading
-  if (user === undefined) {
-    return <Loading />;
-  }
-
-  // If logged in, redirect away from guest-only page
+  if (user === undefined) return <Loading />;
   if (user !== null) {
-    return <Navigate to={redirectTo} replace />;
+    const from = (location.state as { from?: string } | null)?.from;
+    const home = user.role === "admin" ? "/admin" : "/profile";
+    return <Navigate to={from ?? home} replace />;
   }
-
-  // Not logged in - show guest-only content
   return <>{children}</>;
 }
