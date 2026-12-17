@@ -31,9 +31,13 @@ node_modules/
 # Environment variables
 .env
 .env.*
-!.env.example   # except you might want to keep a template
+# ...except the documented templates
+!.env.example
 
 # Build outputs (optional but recommended)
 dist/
 build/
 *.log
+
+# Test reports
+coverage/

@@ -1,112 +1,199 @@
-import mongoose, { Types } from "mongoose";
+import { Types, type ClientSession, type QueryFilter } from "mongoose";
 import Transaction, { type ITransaction } from "../models/Transaction.js";
-import Account from "../models/Account.js";
 import { TransactionStatus } from "../enums/transaction.enum.js";
-import { BadRequestError } from "../utils/errors.js";
-import { ErrorKeys } from "../constants/errorKeys.js";
+import type { Pagination } from "../validation/common.js";
+
+type Id = string | Types.ObjectId;
+export type NewTransaction = Omit<
+  ITransaction,
+  "_id" | "createdAt" | "updatedAt"
+>;
 
 class TransactionRepository {
-  async findById(id: string): Promise<ITransaction | null> {
-    if (!mongoose.Types.ObjectId.isValid(id)) return null;
-    return await Transaction.findById(id);
-  }
-
-  async findAllByUser(
-    userId: string,
-    skip?: number,
-    limit?: number,
-  ): Promise<ITransaction[]> {
-    const userAccounts = await Account.find({ owner: userId }, "accountNumber");
-    const accountNumbers = userAccounts.map((acc) => acc.accountNumber);
-
-    let query = Transaction.find({
-      $or: [
-        { executedBy: userId },
-        { fromAccountNumber: { $in: accountNumbers } },
-        { toAccountNumber: { $in: accountNumbers } },
-      ],
-    }).sort({ transactionDate: -1 });
-
-    if (skip !== undefined) query = query.skip(skip);
-    if (limit !== undefined) query = query.limit(limit);
-
-    return await query.exec();
-  }
-
-  async createTransaction(
-    data: Omit<ITransaction, "_id" | "createdAt" | "updatedAt">,
-    session?: mongoose.ClientSession,
+  async create(
+    data: NewTransaction,
+    session: ClientSession,
   ): Promise<ITransaction> {
-    const transaction = new Transaction(data);
-    return session
-      ? await transaction.save({ session })
-      : await transaction.save();
+    const [created] = await Transaction.create([data], { session });
+    if (!created) throw new Error("Transaction insert returned nothing");
+    return created.toObject();
   }
 
-  async transferBetweenAccounts(
-    fromAccountNumber: string,
-    toAccountNumber: string,
-    amountCents: number,
-    currency: string,
-    title: string,
-    description: string | undefined,
-    executedBy: Types.ObjectId,
-  ): Promise<ITransaction> {
-    if (amountCents <= 0) {
-      throw new BadRequestError(
-        "Amount must be positive",
-        ErrorKeys.transactions.amountRequired,
-      );
-    }
+  async findById(
+    id: Id,
+    session?: ClientSession,
+  ): Promise<ITransaction | null> {
+    return Transaction.findById(id)
+      .session(session ?? null)
+      .lean<ITransaction>();
+  }
 
-    const session = await mongoose.startSession();
-    session.startTransaction();
+  async findByIdempotencyKey(
+    executedBy: Id,
+    idempotencyKey: string,
+  ): Promise<ITransaction | null> {
+    return Transaction.findOne({
+      executedBy,
+      idempotencyKey,
+    }).lean<ITransaction>();
+  }
 
-    try {
-      const fromAcc = await Account.findOneAndUpdate(
-        { accountNumber: fromAccountNumber },
-        { $inc: { balance: -amountCents } },
-        { session, new: true },
-      );
+  /** Everything the user sent or received, optionally for one account only. */
+  async listForUser(
+    userId: Id,
+    page: Pagination,
+    accountId?: Id,
+  ): Promise<{ items: ITransaction[]; total: number }> {
+    const user = new Types.ObjectId(String(userId));
+    const filter: QueryFilter<ITransaction> = accountId
+      ? {
+          $or: [
+            {
+              fromAccount: new Types.ObjectId(String(accountId)),
+              fromOwner: user,
+            },
+            { toAccount: new Types.ObjectId(String(accountId)), toOwner: user },
+          ],
+        }
+      : { $or: [{ fromOwner: user }, { toOwner: user }] };
 
-      const toAcc = await Account.findOneAndUpdate(
-        { accountNumber: toAccountNumber },
-        { $inc: { balance: +amountCents } },
-        { session, new: true },
-      );
+    const [items, total] = await Promise.all([
+      Transaction.find(filter)
+        .sort({ transactionDate: -1, _id: -1 })
+        .skip(page.offset)
+        .limit(page.limit)
+        .lean<ITransaction[]>(),
+      Transaction.countDocuments(filter),
+    ]);
+    return { items, total };
+  }
 
-      if (!fromAcc)
-        throw new BadRequestError(
-          "Source account not found",
-          ErrorKeys.transactions.fromAccountRequired,
-        );
-      if (!toAcc)
-        throw new BadRequestError(
-          "Destination account not found",
-          ErrorKeys.transactions.toAccountRequired,
-        );
+  async listByStatus(
+    status: TransactionStatus,
+    page: Pagination,
+  ): Promise<{ items: ITransaction[]; total: number }> {
+    const filter = { status };
+    const [items, total] = await Promise.all([
+      Transaction.find(filter)
+        .sort({ transactionDate: 1, _id: 1 })
+        .skip(page.offset)
+        .limit(page.limit)
+        .lean<ITransaction[]>(),
+      Transaction.countDocuments(filter),
+    ]);
+    return { items, total };
+  }
 
-      const transaction = new Transaction({
-        fromAccountNumber,
-        toAccountNumber,
-        title,
-        description,
-        amount: amountCents,
-        currency,
-        status: TransactionStatus.COMPLETED,
-        transactionDate: new Date(),
-        executedBy,
-      });
+  async hasPendingForAccount(accountId: Id): Promise<boolean> {
+    const found = await Transaction.exists({
+      status: TransactionStatus.PENDING,
+      $or: [{ fromAccount: accountId }, { toAccount: accountId }],
+    });
+    return found !== null;
+  }
 
-      const savedTx = await transaction.save({ session });
-      await session.commitTransaction();
-      return savedTx;
-    } catch (error) {
-      await session.abortTransaction();
-      throw error;
-    } finally {
-      session.endSession();
-    }
+  /**
+   * Moves a pending transfer to its final state. Atomic: of two admins acting
+   * at the same moment, only one gets a document back.
+   */
+  async review(
+    id: Id,
+    reviewer: Types.ObjectId,
+    status: TransactionStatus.COMPLETED | TransactionStatus.REJECTED,
+    session: ClientSession,
+    rejectionReason?: string,
+  ): Promise<ITransaction | null> {
+    return Transaction.findOneAndUpdate(
+      {
+        _id: id,
+        status: TransactionStatus.PENDING,
+        executedBy: { $ne: reviewer },
+      },
+      {
+        $set: {
+          status,
+          reviewedBy: reviewer,
+          reviewedAt: new Date(),
+          ...(rejectionReason ? { rejectionReason } : {}),
+        },
+      },
+      { returnDocument: "after", session },
+    ).lean<ITransaction>();
+  }
+
+  async count(filter: QueryFilter<ITransaction> = {}): Promise<number> {
+    return Transaction.countDocuments(filter);
+  }
+
+  /**
+   * Per-account totals from the transaction history, used to prove that the
+   * cached balances are correct.
+   */
+  async ledgerTotals(): Promise<
+    { account: Types.ObjectId; credits: number; debits: number }[]
+  > {
+    return Transaction.aggregate<{
+      account: Types.ObjectId;
+      credits: number;
+      debits: number;
+    }>([
+      {
+        $facet: {
+          credits: [
+            { $match: { status: TransactionStatus.COMPLETED } },
+            { $group: { _id: "$toAccount", amount: { $sum: "$amount" } } },
+          ],
+          debits: [
+            {
+              $match: {
+                fromAccount: { $exists: true },
+                status: {
+                  $in: [TransactionStatus.COMPLETED, TransactionStatus.PENDING],
+                },
+              },
+            },
+            { $group: { _id: "$fromAccount", amount: { $sum: "$amount" } } },
+          ],
+        },
+      },
+      {
+        $project: {
+          entries: {
+            $concatArrays: [
+              {
+                $map: {
+                  input: "$credits",
+                  in: {
+                    account: "$$this._id",
+                    credits: "$$this.amount",
+                    debits: 0,
+                  },
+                },
+              },
+              {
+                $map: {
+                  input: "$debits",
+                  in: {
+                    account: "$$this._id",
+                    credits: 0,
+                    debits: "$$this.amount",
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+      { $unwind: "$entries" },
+      {
+        $group: {
+          _id: "$entries.account",
+          credits: { $sum: "$entries.credits" },
+          debits: { $sum: "$entries.debits" },
+        },
+      },
+      { $project: { _id: 0, account: "$_id", credits: 1, debits: 1 } },
+    ]);
   }
 }
 

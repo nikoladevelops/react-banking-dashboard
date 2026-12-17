@@ -1,41 +1,60 @@
-export class AppError extends Error {
-  public statusCode: number;
-  public errorKey: string;
+import type { ErrorKey } from "../constants/errorKeys.js";
 
-  constructor(message: string, statusCode: number, errorKey: string) {
+export interface ErrorDetail {
+  path: string;
+  errorKey: string;
+}
+
+export class AppError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: number,
+    public readonly errorKey: ErrorKey,
+    public readonly details?: ErrorDetail[],
+  ) {
     super(message);
-    this.statusCode = statusCode;
-    this.errorKey = errorKey;
     this.name = this.constructor.name;
   }
 }
 
-export class NotFoundError extends AppError {
-  constructor(message: string, errorKey: string) {
-    super(message, 404, errorKey);
-  }
-}
-
-export class ConflictError extends AppError {
-  constructor(message: string, errorKey: string) {
-    super(message, 409, errorKey);
-  }
-}
-
 export class BadRequestError extends AppError {
-  constructor(message: string, errorKey: string) {
-    super(message, 400, errorKey);
+  constructor(message: string, errorKey: ErrorKey, details?: ErrorDetail[]) {
+    super(message, 400, errorKey, details);
   }
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message: string, errorKey: string) {
+  constructor(message: string, errorKey: ErrorKey) {
     super(message, 401, errorKey);
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message: string, errorKey: string) {
+  constructor(message: string, errorKey: ErrorKey) {
     super(message, 403, errorKey);
+  }
+}
+
+export class NotFoundError extends AppError {
+  constructor(message: string, errorKey: ErrorKey) {
+    super(message, 404, errorKey);
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message: string, errorKey: ErrorKey) {
+    super(message, 409, errorKey);
+  }
+}
+
+export class UnprocessableError extends AppError {
+  constructor(message: string, errorKey: ErrorKey) {
+    super(message, 422, errorKey);
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(message: string, errorKey: ErrorKey) {
+    super(message, 429, errorKey);
   }
 }

@@ -1,99 +1,75 @@
-import { type Request, type Response } from "express";
+import type { Response } from "express";
+import { currentUser } from "../middleware/auth.js";
+import { toAccountResponse } from "../mappers/accountMapper.js";
 import * as accountService from "../services/accountService.js";
 import { successResponse } from "../utils/response.js";
-import { UnauthorizedError } from "../utils/errors.js";
-import { ErrorKeys } from "../constants/errorKeys.js";
-import type { IAccount } from "../models/Account.js";
-import type AccountResponseDTO from "../dtos/account/AccountResponseDTO.js";
+import type {
+  CreateAccountInput,
+  UpdateAccountInput,
+} from "../validation/account.schemas.js";
+import type { Pagination } from "../validation/common.js";
+import { withValidatedQuery, type ValidatedRequest } from "./http.js";
 
-function toAccountResponseDTO(account: IAccount): AccountResponseDTO {
-  return {
-    id: account._id.toString(),
-    accountNumber: account.accountNumber,
-    name: account.name,
-    type: account.type,
-    currency: account.currency,
-    balance: account.balance,
-    status: account.status,
-    owner: account.owner.toString(),
-    createdAt: account.createdAt,
-    updatedAt: account.updatedAt,
-  };
-}
+type IdParams = { id: string };
 
-function getCurrentUserId(req: Request): string {
-  const user = (req as any).user;
-  if (!user || !user.id) {
-    throw new UnauthorizedError(
-      "Authentication required",
-      ErrorKeys.auth.tokenMissing,
-    );
-  }
-
-  return user.id;
-}
-
-export const getMyAccounts = async (req: Request, res: Response) => {
-  const currentUserId = getCurrentUserId(req);
-  const limit = parseInt(req.query.limit as string);
-  const skip = parseInt(req.query.offset as string);
-
-  const accounts = await accountService.getUserAccounts(
-    currentUserId,
-    skip,
-    limit,
+export const getMyAccounts = withValidatedQuery<
+  Pagination & { includeClosed: boolean }
+>(async (req, res) => {
+  const { limit, offset, includeClosed } = req.query;
+  const { items, total } = await accountService.listUserAccounts(
+    currentUser(req).id,
+    { limit, offset },
+    includeClosed,
   );
-
-  const response = accounts.map(toAccountResponseDTO);
-  res.status(200).json(successResponse(response));
-};
+  res
+    .status(200)
+    .json(
+      successResponse(items.map(toAccountResponse), { limit, offset, total }),
+    );
+});
 
 export const getAccountById = async (
-  req: Request<{ id: string }>,
+  req: ValidatedRequest<IdParams>,
   res: Response,
 ) => {
-  const currentUserId = getCurrentUserId(req);
-  const account = await accountService.getAccountByIdOrThrow(
+  const account = await accountService.getOwnedAccount(
     req.params.id,
-    currentUserId,
+    currentUser(req).id,
   );
-
-  const response = toAccountResponseDTO(account);
-  res.status(200).json(successResponse(response));
+  res.status(200).json(successResponse(toAccountResponse(account)));
 };
 
-export const createAccount = async (req: Request, res: Response) => {
-  const currentUserId = getCurrentUserId(req);
-  const account = await accountService.createAccount(req.body, currentUserId);
-  const response = toAccountResponseDTO(account);
-  res.status(201).json(successResponse(response));
+export const createAccount = async (
+  req: ValidatedRequest<object, CreateAccountInput>,
+  res: Response,
+) => {
+  const account = await accountService.createAccount(
+    currentUser(req).id,
+    req.body,
+  );
+  res.status(201).json(successResponse(toAccountResponse(account)));
 };
 
 export const updateAccount = async (
-  req: Request<{ id: string }>,
+  req: ValidatedRequest<IdParams, UpdateAccountInput>,
   res: Response,
 ) => {
-  const currentUserId = getCurrentUserId(req);
-  const account = await accountService.updateAccount(
+  const account = await accountService.renameAccount(
     req.params.id,
+    currentUser(req).id,
     req.body,
-    currentUserId,
   );
-
-  const response = toAccountResponseDTO(account);
-  res.status(200).json(successResponse(response));
+  res.status(200).json(successResponse(toAccountResponse(account)));
 };
 
-export const deleteAccount = async (
-  req: Request<{ id: string }>,
+/** DELETE closes the account; its history stays. */
+export const closeAccount = async (
+  req: ValidatedRequest<IdParams>,
   res: Response,
 ) => {
-  const currentUserId = getCurrentUserId(req);
-  const account = await accountService.deleteAccount(
+  const account = await accountService.closeAccount(
     req.params.id,
-    currentUserId,
+    currentUser(req).id,
   );
-
-  const response = toAccountResponseDTO(account);
-  res.status(200).json(successResponse(response));
+  res.status(200).json(successResponse(toAccountResponse(account)));
 };
