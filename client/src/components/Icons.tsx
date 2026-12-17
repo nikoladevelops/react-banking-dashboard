@@ -46,7 +46,12 @@ export function MobileIcon({ className = "" }: { className?: string }) {
       aria-hidden="true"
     >
       <rect x="7" y="2" width="10" height="20" rx="2" />
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 18h2" />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.5}
+        d="M11 18h2"
+      />
     </svg>
   );
 }
@@ -60,8 +65,18 @@ export function PeopleIcon({ className = "" }: { className?: string }) {
       stroke="currentColor"
       aria-hidden="true"
     >
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a4 4 0 00-4-4h-1" />
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 20H4v-2a4 4 0 014-4h1" />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.5}
+        d="M17 20h5v-2a4 4 0 00-4-4h-1"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.5}
+        d="M9 20H4v-2a4 4 0 014-4h1"
+      />
       <circle cx="12" cy="7" r="4" strokeWidth={1.5} />
     </svg>
   );

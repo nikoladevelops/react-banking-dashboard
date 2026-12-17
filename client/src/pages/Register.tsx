@@ -1,24 +1,31 @@
-import { useEffect, useRef, useState } from "react";
-import { useForm, type FieldErrors } from "react-hook-form";
+import { useState } from "react";
+import { useForm, type RegisterOptions } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import axios from "axios";
-import api from "../api/axiosInstance.js";
-import { useUserStore } from "../userStore.js";
-import i18n from "../utility/i18n.js";
-
-// Validation Constants (Matching Backend)
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CYRILLIC_REGEX = /^[\u0400-\u04FF\s]+$/;
-const LATIN_REGEX = /^[a-zA-Z\s]+$/;
-const PHONE_REGEX = /^\+?[\d\-. ]{7,15}$/;
-const PASSWORD_REGEX = /[!@#$%^&*(),.?":{}|<>]/;
+import { Link } from "react-router";
+import api from "../api/axiosInstance";
+import { fieldErrorsOf } from "../api/errors";
+import { Field } from "../components/ui/Field";
+import { FormError } from "../components/ui/States";
+import { button, inputClass } from "../components/ui/styles";
+import type { ApiResponse, SessionUser } from "../types/api";
+import { useUserStore } from "../userStore";
+import {
+  CYRILLIC_NAME_REGEX,
+  EGN_REGEX,
+  EMAIL_REGEX,
+  IDENTITY_DOC_REGEX,
+  LATIN_NAME_REGEX,
+  PHONE_REGEX,
+  USERNAME_REGEX,
+  validatePassword,
+} from "../utility/validation";
 
 interface RegisterForm {
   username: string;
   password: string;
   confirmPassword: string;
   egn: string;
-  identityDoc?: string;
+  identityDoc: string;
   fullNameCyrillic: string;
   fullNameLatin: string;
   email: string;
@@ -26,261 +33,175 @@ interface RegisterForm {
   address: string;
 }
 
-const RequiredLabel = ({ text }: { text: string }) => (
-  <span className="font-medium text-gray-700 dark:text-white text-sm">
-    {text} <span className="text-red-500">*</span>
-  </span>
-);
+const required = "errors.auth.required";
 
-const FieldError = ({
-  name,
-  errors,
-  errorClass,
-}: {
-  name: keyof RegisterForm;
-  errors: FieldErrors<RegisterForm>;
-  errorClass: string;
-}) =>
-  errors[name] ? (
-    <span className={errorClass}>{errors[name]?.message}</span>
-  ) : null;
+const rules: { [K in keyof RegisterForm]: RegisterOptions<RegisterForm, K> } = {
+  username: {
+    required,
+    pattern: { value: USERNAME_REGEX, message: "errors.auth.usernameInvalid" },
+  },
+  password: { required, validate: validatePassword },
+  confirmPassword: {
+    required,
+    validate: (value, values) =>
+      value === values.password || "errors.auth.passwordsDoNotMatch",
+  },
+  egn: {
+    required,
+    pattern: { value: EGN_REGEX, message: "errors.auth.egnInvalid" },
+  },
+  identityDoc: {
+    validate: (value) =>
+      !value.trim() ||
+      IDENTITY_DOC_REGEX.test(value.trim().toUpperCase()) ||
+      "errors.auth.identityDocInvalid",
+  },
+  fullNameCyrillic: {
+    required,
+    validate: (value) =>
+      CYRILLIC_NAME_REGEX.test(value.trim()) ||
+      "errors.auth.nameCyrillicInvalid",
+  },
+  fullNameLatin: {
+    required,
+    validate: (value) =>
+      LATIN_NAME_REGEX.test(value.trim()) || "errors.auth.nameLatinInvalid",
+  },
+  email: {
+    required,
+    pattern: { value: EMAIL_REGEX, message: "errors.auth.emailInvalid" },
+  },
+  phone: {
+    required,
+    pattern: { value: PHONE_REGEX, message: "errors.auth.phoneInvalid" },
+  },
+  address: {
+    required,
+    validate: (value) =>
+      (value.trim().length >= 5 && value.trim().length <= 200) ||
+      "errors.auth.addressInvalid",
+  },
+};
 
 export default function Register() {
   const { t } = useTranslation();
   const setUser = useUserStore((state) => state.setUser);
-
-  const prevLanguage = useRef(i18n.language);
+  const [error, setError] = useState<unknown>(null);
   const {
     register,
     handleSubmit,
-    formState: { errors },
-    trigger,
+    setError: setFieldError,
+    formState: { errors, isSubmitting },
   } = useForm<RegisterForm>({ mode: "onBlur" });
 
-  useEffect(() => {
-    if (prevLanguage.current !== i18n.language) {
-      const fields = Object.keys(errors) as (keyof RegisterForm)[];
-      if (fields.length > 0) {
-        trigger(fields);
-      }
-
-      prevLanguage.current = i18n.language;
-      return;
-    }
-  }, [i18n.language, trigger, errors]);
-
-  const [errorCode, setErrorCode] = useState<string | null>(null);
+  // Messages are translation keys, translated while rendering, so switching
+  // language re-translates visible errors without re-validating.
+  const field = (
+    name: keyof RegisterForm,
+    label: string,
+    extra: object = {},
+  ) => (
+    <Field
+      label={t(label)}
+      required={name !== "identityDoc"}
+      error={errors[name]?.message && t(errors[name].message)}
+      hint={name === "password" ? t("reg-form.passwordHint") : undefined}
+    >
+      <input
+        {...register(name, rules[name])}
+        className={inputClass}
+        {...extra}
+      />
+    </Field>
+  );
 
   const onSubmit = async (data: RegisterForm) => {
+    setError(null);
     try {
-      const res = await api.post("/auth/register", data);
-      setUser(res.data.data);
-    } catch (err: unknown) {
-      if (axios.isAxiosError(err)) {
-        setErrorCode(
-          err.response?.data?.errorCode || "server.internalServerError",
-        );
-      } else {
-        setErrorCode("server.internalServerError");
+      const res = await api.post<ApiResponse<SessionUser>>("/auth/register", {
+        ...data,
+        identityDoc: data.identityDoc.trim().toUpperCase() || undefined,
+      });
+      setUser(res.data.data ?? null);
+    } catch (err) {
+      const fieldErrors = fieldErrorsOf(err).filter(
+        ({ field }) => field in rules,
+      );
+      for (const { field, key } of fieldErrors) {
+        setFieldError(field as keyof RegisterForm, { message: key });
       }
+      if (fieldErrors.length === 0) setError(err);
     }
   };
 
-  const inputClass =
-    "border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full";
-  const errorClass = "text-red-500 text-xs mt-1";
-
   return (
-    <div className="flex items-center justify-center p-4">
+    <div className="flex items-center justify-center p-4 py-12">
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="flex flex-col gap-3 w-full max-w-lg bg-white dark:bg-[#0c0e36] p-6 rounded-lg shadow-md"
+        noValidate
+        className="flex w-full max-w-xl flex-col gap-4 rounded-xl bg-white p-6 shadow-md dark:bg-custom-dark"
       >
-        <h3 className="text-xl font-bold text-center mb-2">
+        <h1 className="mb-2 text-center text-2xl font-bold">
           {t("reg-form.register")}
-        </h3>
+        </h1>
 
-        <div className="flex flex-col gap-1">
-          <RequiredLabel text={t("reg-form.username")} />
-          <input
-            {...register("username", {
-              required: t("errors.auth.required"),
-              minLength: {
-                value: 3,
-                message: t("errors.auth.usernameInvalid"),
-              },
-            })}
-            className={inputClass}
-          />
-          <FieldError name="username" errors={errors} errorClass={errorClass} />
+        {field("username", "reg-form.username", { autoComplete: "username" })}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field("password", "reg-form.password", {
+            type: "password",
+            autoComplete: "new-password",
+          })}
+          {field("confirmPassword", "reg-form.confirmPassword", {
+            type: "password",
+            autoComplete: "new-password",
+          })}
         </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1">
-            <RequiredLabel text={t("reg-form.password")} />
-            <input
-              type="password"
-              {...register("password", {
-                required: t("errors.auth.required"),
-                minLength: {
-                  value: 8,
-                  message: t("errors.auth.passwordInvalid"),
-                },
-                pattern: {
-                  value: PASSWORD_REGEX,
-                  message: t("errors.auth.passwordInvalid"),
-                },
-              })}
-              className={inputClass}
-            />
-            <FieldError
-              name="password"
-              errors={errors}
-              errorClass={errorClass}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <RequiredLabel text={t("reg-form.confirmPassword")} />
-            <input
-              type="password"
-              {...register("confirmPassword", {
-                required: t("errors.auth.required"),
-                validate: (val, values) =>
-                  val === values.password ||
-                  t("errors.auth.passwordsDoNotMatch"),
-              })}
-              className={inputClass}
-            />
-            <FieldError
-              name="confirmPassword"
-              errors={errors}
-              errorClass={errorClass}
-            />
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field("egn", "reg-form.egn", {
+            inputMode: "numeric",
+            maxLength: 10,
+          })}
+          {field("identityDoc", "reg-form.identityDoc", {
+            className: `${inputClass} uppercase`,
+          })}
         </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1">
-            <RequiredLabel text={t("reg-form.egn")} />
-            <input
-              {...register("egn", {
-                required: t("errors.auth.required"),
-                pattern: {
-                  value: /^\d{10}$/,
-                  message: t("errors.auth.egnInvalid"),
-                },
-              })}
-              className={inputClass}
-            />
-            <FieldError name="egn" errors={errors} errorClass={errorClass} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="font-medium text-gray-700 dark:text-white text-sm">
-              {t("reg-form.identityDoc")}
-            </label>
-            <input {...register("identityDoc", {})} className={inputClass} />
-            <FieldError
-              name="identityDoc"
-              errors={errors}
-              errorClass={errorClass}
-            />
-          </div>
+        {field("fullNameCyrillic", "reg-form.fullNameCyrillic")}
+        {field("fullNameLatin", "reg-form.fullNameLatin", {
+          autoComplete: "name",
+        })}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field("email", "reg-form.email", {
+            type: "email",
+            autoComplete: "email",
+          })}
+          {field("phone", "reg-form.phone", {
+            type: "tel",
+            autoComplete: "tel",
+          })}
         </div>
+        {field("address", "reg-form.address", {
+          autoComplete: "street-address",
+        })}
 
-        <div className="flex flex-col gap-1">
-          <RequiredLabel text={t("reg-form.fullNameCyrillic")} />
-          <input
-            {...register("fullNameCyrillic", {
-              required: t("errors.auth.required"),
-              pattern: {
-                value: CYRILLIC_REGEX,
-                message: t("errors.auth.nameCyrillicInvalid"),
-              },
-            })}
-            className={inputClass}
-          />
-          <FieldError
-            name="fullNameCyrillic"
-            errors={errors}
-            errorClass={errorClass}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <RequiredLabel text={t("reg-form.fullNameLatin")} />
-          <input
-            {...register("fullNameLatin", {
-              required: t("errors.auth.required"),
-              pattern: {
-                value: LATIN_REGEX,
-                message: t("errors.auth.nameLatinInvalid"),
-              },
-            })}
-            className={inputClass}
-          />
-          <FieldError
-            name="fullNameLatin"
-            errors={errors}
-            errorClass={errorClass}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1">
-            <RequiredLabel text={t("reg-form.email")} />
-            <input
-              type="email"
-              {...register("email", {
-                required: t("errors.auth.required"),
-                pattern: {
-                  value: EMAIL_REGEX,
-                  message: t("errors.auth.emailInvalid"),
-                },
-              })}
-              className={inputClass}
-            />
-            <FieldError name="email" errors={errors} errorClass={errorClass} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <RequiredLabel text={t("reg-form.phone")} />
-            <input
-              {...register("phone", {
-                required: t("errors.auth.required"),
-                pattern: {
-                  value: PHONE_REGEX,
-                  message: t("errors.auth.phoneInvalid"),
-                },
-              })}
-              className={inputClass}
-            />
-            <FieldError name="phone" errors={errors} errorClass={errorClass} />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <RequiredLabel text={t("reg-form.address")} />
-          <input
-            {...register("address", {
-              required: t("errors.auth.required"),
-              minLength: { value: 5, message: t("errors.auth.addressInvalid") },
-            })}
-            className={inputClass}
-          />
-          <FieldError name="address" errors={errors} errorClass={errorClass} />
-        </div>
-
-        {errorCode && (
-          <p className="text-red-500 text-center text-sm">
-            {t(`errors.${errorCode}`)}
-          </p>
-        )}
+        <FormError error={error} />
 
         <button
           type="submit"
-          className="bg-blue-600 text-white font-semibold py-2 rounded-md hover:bg-blue-700 transition-colors mt-2"
+          disabled={isSubmitting}
+          className={`${button.primary} mt-2`}
         >
-          {t("reg-form.register")}
+          {isSubmitting ? t("common.processing") : t("reg-form.register")}
         </button>
+
+        <p className="text-center text-sm text-gray-600 dark:text-gray-300">
+          {t("reg-form.haveAccount")}{" "}
+          <Link
+            to="/login"
+            className="font-medium text-blue-700 hover:underline dark:text-blue-300"
+          >
+            {t("reg-form.loginLink")}
+          </Link>
+        </p>
       </form>
     </div>
   );

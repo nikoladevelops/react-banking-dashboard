@@ -1,28 +1,15 @@
-import { Navigate } from "react-router";
-import { useUserStore } from "../../userStore";
 import { type ReactNode } from "react";
+import { Navigate, useLocation } from "react-router";
 import Loading from "../../pages/Loading";
+import { useUserStore } from "../../userStore";
 
-interface ProtectedRouteProps {
-  children: ReactNode;
-  redirectTo?: string;
-}
-
-export default function ProtectedRoute({
-  children,
-  redirectTo = "/login",
-}: ProtectedRouteProps) {
+export default function ProtectedRoute({ children }: { children: ReactNode }) {
   const user = useUserStore((state) => state.user);
+  const location = useLocation();
 
-  // When user is undefined, means it's still loading
-  if (user === undefined) {
-    return <Loading />;
-  }
-
-  // User is null, means not logged in so redirect to login
-  if (user === null) {
-    return <Navigate to={redirectTo} replace />;
-  }
-
+  if (user === undefined) return <Loading />;
+  // Remember where the user was going so login can send them back there.
+  if (user === null)
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <>{children}</>;
 }

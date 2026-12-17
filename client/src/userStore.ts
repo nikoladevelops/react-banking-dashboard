@@ -1,16 +1,15 @@
 import { create } from "zustand";
 import api from "./api/axiosInstance";
-
-interface User {
-  id: string;
-  username: string;
-  role: string;
-}
+import { queryClient } from "./api/queryClient";
+import type { SessionUser } from "./types/api";
 
 interface UserStore {
-  user: User | null | undefined;
+  /** undefined while the session is being checked, null when logged out. */
+  user: SessionUser | null | undefined;
   fetchUser: () => Promise<void>;
-  setUser: (user: User | null) => void;
+  /** After login/register: also forgets any data cached for a previous user. */
+  setUser: (user: SessionUser | null) => void;
+  logout: () => Promise<void>;
 }
 
 export const useUserStore = create<UserStore>((set) => ({
@@ -18,12 +17,25 @@ export const useUserStore = create<UserStore>((set) => ({
 
   fetchUser: async () => {
     try {
-      const res = await api.get("/auth/me");
+      const res = await api.get<{ data: SessionUser }>("/auth/me");
       set({ user: res.data.data });
     } catch {
       set({ user: null });
     }
   },
 
-  setUser: (user) => set({ user }),
+  setUser: (user) => {
+    queryClient.clear();
+    set({ user });
+  },
+
+  logout: async () => {
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      // Even if the request fails the user wants out: forget everything locally.
+      queryClient.clear();
+      set({ user: null });
+    }
+  },
 }));
