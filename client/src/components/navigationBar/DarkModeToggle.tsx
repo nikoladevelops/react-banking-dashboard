@@ -14,18 +14,18 @@ export default function DarkModeToggle() {
 
   return (
     <button
+      type="button"
       onClick={toggleDarkMode}
       className="hover-themed transition-colors"
-      aria-label="Toggle dark mode"
     >
       {darkMode ? (
         <div className="flex text-center max-sm:flex-col gap-2">
-          <span>🌞</span>
+          <span aria-hidden="true">🌞</span>
           <span>{t("generic.lightMode")}</span>
         </div>
       ) : (
         <div className="flex text-center max-sm:flex-col gap-2">
-          <span>🌙</span>
+          <span aria-hidden="true">🌙</span>
           <span>{t("generic.darkMode")}</span>
         </div>
       )}

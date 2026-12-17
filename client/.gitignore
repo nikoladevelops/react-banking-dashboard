@@ -37,3 +37,6 @@ dist-ssr
 .env.local.*
 .env.*.local
 !.env.example
+
+# Test coverage reports
+coverage
