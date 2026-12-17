@@ -54,10 +54,10 @@ and personal data is encrypted at rest.
 
 **Quality**
 
-- 193 API tests: unit tests, plus integration tests against an in-memory
+- 195 API tests: unit tests, plus integration tests against an in-memory
   MongoDB replica set. Coverage is 93%.
-- 76 web tests: Vitest, Testing Library, and MSW mocking at the network level.
-- 50 end-to-end API requests (Bruno) run in CI against the Docker stack, through nginx.
+- 80 web tests: Vitest, Testing Library, and MSW mocking at the network level.
+- 54 end-to-end API requests (Bruno) run in CI against the Docker stack, through nginx.
 - Strict TypeScript, ESLint and Prettier everywhere; CI runs all of it on every push.
 - Accessible UI: labelled dialogs with focus trapping, errors linked to their
   inputs, keyboard support. English and Bulgarian, with currency and date
