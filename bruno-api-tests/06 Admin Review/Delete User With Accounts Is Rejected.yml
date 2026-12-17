@@ -1,0 +1,27 @@
+info:
+  name: Delete User With Accounts Is Rejected
+  type: http
+  seq: 11
+
+http:
+  method: DELETE
+  url: "{{baseURL}}/api/users/{{bobId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "users.hasAccounts"
+
+docs: |-
+  Customers with accounts keep their history: block them instead.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
