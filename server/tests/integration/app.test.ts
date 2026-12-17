@@ -15,6 +15,15 @@ describe("app basics", () => {
     await request(app).get("/api/ready").expect(200);
   });
 
+  it("exposes the public client configuration without authentication", async () => {
+    const res = await request(app).get("/api/config").expect(200);
+    expect(res.body.data).toEqual({
+      largeTransferThresholdCents: expect.any(Number),
+      maxAccountsPerUser: expect.any(Number),
+      currencies: ["EUR", "USD", "GBP"],
+    });
+  });
+
   it("sets security headers and a request id", async () => {
     const res = await request(app).get("/api/health");
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
