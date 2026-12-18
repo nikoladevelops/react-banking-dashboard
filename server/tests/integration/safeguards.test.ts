@@ -132,6 +132,29 @@ describe("transfers waiting for approval", () => {
     await expectMoneyInvariants();
   });
 
+  it("cannot be approved by a forged request from another origin (CSRF)", async () => {
+    const { admin, tx } = await pending();
+    // What a hidden form on a sibling subdomain would send if the admin's
+    // cookies went along (they would with SameSite=None, or from the same site).
+    const forged = await admin
+      .post(`/api/admin/transactions/${tx.id}/approve`)
+      .set("Origin", "https://evil.example");
+    expect(forged.status).toBe(403);
+    expect(forged.body.errorCode).toBe(ErrorKeys.auth.untrustedOrigin);
+    const nullOrigin = await admin
+      .post(`/api/admin/transactions/${tx.id}/approve`)
+      .set("Origin", "null");
+    expect(nullOrigin.status).toBe(403);
+    expect((await Transaction.findById(tx.id))?.status).toBe("pending");
+
+    // The real frontend's own request goes through.
+    await admin
+      .post(`/api/admin/transactions/${tx.id}/approve`)
+      .set("Origin", "http://localhost:5173")
+      .expect(200);
+    await expectMoneyInvariants();
+  });
+
   it("cannot be approved into a frozen account, and refund even a frozen sender", async () => {
     const { alice, bob, admin, tx } = await pending();
     await admin

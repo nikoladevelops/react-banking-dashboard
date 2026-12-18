@@ -5,8 +5,9 @@ import helmet from "helmet";
 import { randomUUID } from "node:crypto";
 import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
-import { logger } from "./config/logger.js";
+import { logger, serializeRequest } from "./config/logger.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import { requireTrustedOrigin } from "./middleware/originCheck.js";
 import {
   createApiLimiter,
   createAuthLimiter,
@@ -34,6 +35,7 @@ export function createApp(options: AppOptions = {}): Express {
   app.use(
     pinoHttp({
       logger,
+      serializers: { req: serializeRequest },
       genReqId: (req, res) => {
         const incoming = req.headers["x-request-id"];
         const id =
@@ -47,6 +49,11 @@ export function createApp(options: AppOptions = {}): Express {
     }),
   );
   app.use(helmet());
+  // Balances and personal data must never be kept by a browser or proxy cache.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.use(
     cors({
       origin: config.FRONTEND_URL,
@@ -54,6 +61,7 @@ export function createApp(options: AppOptions = {}): Express {
       exposedHeaders: ["X-Request-Id", "Idempotent-Replayed"],
     }),
   );
+  app.use("/api", requireTrustedOrigin(config.FRONTEND_URL));
   app.use(express.json({ limit: "10kb" }));
   app.use(cookieParser());
 

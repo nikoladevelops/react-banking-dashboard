@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+function isBareOrigin(value: string): boolean {
+  try {
+    return new URL(value).origin === value;
+  } catch {
+    return false;
+  }
+}
+
 const booleanString = z
   .enum(["true", "false"])
   .transform((value) => value === "true");
@@ -20,7 +28,13 @@ const envSchema = z.object({
         .split(",")
         .map((origin) => origin.trim())
         .filter(Boolean),
-    ),
+    )
+    // Compared character for character with the browser's Origin header (CORS
+    // and the CSRF check), which never has a path or a trailing slash.
+    .refine((origins) => origins.length > 0 && origins.every(isBareOrigin), {
+      message:
+        "FRONTEND_URL must list origins like https://bank.example (no path or trailing slash)",
+    }),
 
   JWT_SECRET: z
     .string()
@@ -97,6 +111,12 @@ export function parseEnv(source: NodeJS.ProcessEnv): Env {
   if (data.COOKIE_SAMESITE === "none" && !cookieSecure) {
     throw new EnvValidationError([
       "COOKIE_SAMESITE=none requires secure cookies (COOKIE_SECURE=true)",
+    ]);
+  }
+  // Low costs only exist to keep tests fast.
+  if (data.NODE_ENV === "production" && data.BCRYPT_ROUNDS < 10) {
+    throw new EnvValidationError([
+      "BCRYPT_ROUNDS must be at least 10 in production",
     ]);
   }
 

@@ -16,6 +16,7 @@ export const ErrorKeys = {
     passwordsDoNotMatch: "auth.passwordsDoNotMatch",
     accountBlocked: "auth.accountBlocked",
     accountLocked: "auth.accountLocked",
+    untrustedOrigin: "auth.untrustedOrigin",
     tooManyAttempts: "auth.tooManyAttempts",
     usernameInvalid: "auth.usernameInvalid",
     passwordInvalid: "auth.passwordInvalid",
