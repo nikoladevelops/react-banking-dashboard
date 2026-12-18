@@ -16,8 +16,10 @@ import type {
 export const adminKeys = {
   all: ["admin"] as const,
   stats: ["admin", "stats"] as const,
-  pending: (offset: number) => ["admin", "pending", offset] as const,
-  audit: (offset: number) => ["admin", "audit", offset] as const,
+  pending: (limit: number, offset: number) =>
+    ["admin", "pending", { limit, offset }] as const,
+  audit: (limit: number, offset: number) =>
+    ["admin", "audit", { limit, offset }] as const,
   reconciliation: ["admin", "reconciliation"] as const,
   userAccounts: (userId: string) => ["admin", "userAccounts", userId] as const,
 };
@@ -30,7 +32,7 @@ export const useAdminStats = () =>
 
 export const usePendingTransfers = (limit = 10, offset = 0) =>
   useQuery({
-    queryKey: adminKeys.pending(offset),
+    queryKey: adminKeys.pending(limit, offset),
     queryFn: () =>
       getPage<Transaction>("/admin/transactions/pending", { limit, offset }),
     placeholderData: keepPreviousData,
@@ -38,7 +40,7 @@ export const usePendingTransfers = (limit = 10, offset = 0) =>
 
 export const useAuditLog = (limit = 10, offset = 0) =>
   useQuery({
-    queryKey: adminKeys.audit(offset),
+    queryKey: adminKeys.audit(limit, offset),
     queryFn: () => getPage<AuditEntry>("/admin/audit-log", { limit, offset }),
     placeholderData: keepPreviousData,
   });

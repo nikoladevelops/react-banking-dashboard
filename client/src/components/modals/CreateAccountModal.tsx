@@ -38,7 +38,11 @@ export const CreateAccountModal = ({ onClose }: { onClose: () => void }) => {
     });
 
   return (
-    <Modal title={t("modals.createAccount.title")} onClose={onClose}>
+    <Modal
+      title={t("modals.createAccount.title")}
+      onClose={onClose}
+      busy={createAccount.isPending}
+    >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <Field
           label={t("modals.createAccount.name")}
@@ -77,7 +81,12 @@ export const CreateAccountModal = ({ onClose }: { onClose: () => void }) => {
         </div>
         <FormError error={createAccount.error} />
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onClose} className={button.secondary}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={createAccount.isPending}
+            className={button.secondary}
+          >
             {t("common.cancel")}
           </button>
           <button

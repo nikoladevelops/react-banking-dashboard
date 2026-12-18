@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "../../test/render";
@@ -63,10 +64,23 @@ describe("Accounts", () => {
       await screen.findByRole("heading", { name: "Everyday" })
     ).closest("li")!;
     const empty = screen.getByRole("heading", { name: "Empty" }).closest("li")!;
+    const user = userEvent.setup();
+    await user.click(within(funded).getByRole("button", { name: "Close" }));
+    const refusal = screen.getByRole("dialog", { name: "Close account" });
     expect(
-      within(funded).getByRole("button", { name: "Close" }),
-    ).toBeDisabled();
-    expect(within(empty).getByRole("button", { name: "Close" })).toBeEnabled();
+      within(refusal).getByText("Only an empty account can be closed"),
+    ).toBeInTheDocument();
+    expect(
+      within(refusal).queryByRole("button", { name: "Close account" }),
+    ).not.toBeInTheDocument();
+    await user.click(within(refusal).getByRole("button", { name: "OK" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(within(empty).getByRole("button", { name: "Close" }));
+    const confirm = screen.getByRole("dialog", { name: "Close account" });
+    expect(
+      within(confirm).getByRole("button", { name: "Close account" }),
+    ).toBeInTheDocument();
   });
 
   it("closes an account after confirmation", async () => {
@@ -148,11 +162,13 @@ describe("Accounts", () => {
     expect(
       within(card).getByText(/Transfers waiting for approval: 1/),
     ).toBeInTheDocument();
-    const close = within(card).getByRole("button", { name: "Close" });
-    expect(close).toBeDisabled();
-    expect(close).toHaveAttribute(
-      "title",
-      "The account has transfers waiting for approval",
-    );
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole("button", { name: "Close" }));
+    const dialog = screen.getByRole("dialog", { name: "Close account" });
+    expect(
+      within(dialog).getByText(
+        "The account has transfers waiting for approval",
+      ),
+    ).toBeInTheDocument();
   });
 });

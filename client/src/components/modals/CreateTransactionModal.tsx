@@ -8,7 +8,12 @@ import { toast } from "../../toastStore";
 import { AccountStatus, TransactionStatus } from "../../types/enums";
 import { formatIban, isValidIban, normalizeIban } from "../../utility/iban";
 import { newIdempotencyKey } from "../../utility/idempotency";
-import { centsToDecimal, formatMoney, parseAmount } from "../../utility/money";
+import {
+  amountPlaceholder,
+  centsToDecimal,
+  formatMoney,
+  parseAmount,
+} from "../../utility/money";
 import { Field } from "../ui/Field";
 import { Modal } from "../ui/Modal";
 import { FormError } from "../ui/States";
@@ -43,6 +48,7 @@ export const CreateTransactionModal = ({
     handleSubmit,
     control,
     setValue,
+    clearErrors,
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: {
@@ -67,7 +73,7 @@ export const CreateTransactionModal = ({
       a.accountNumber !== source?.accountNumber &&
       (!source || a.currency === source.currency),
   );
-  const amountCents = parseAmount(amount);
+  const amountCents = parseAmount(amount, i18n.language);
   const needsApproval =
     config &&
     amountCents !== null &&
@@ -78,10 +84,11 @@ export const CreateTransactionModal = ({
   const switchMode = (next: TransferMode) => {
     setMode(next);
     setValue("toAccountNumber", "");
+    clearErrors("toAccountNumber");
   };
 
   const onSubmit = (data: FormValues) => {
-    const cents = parseAmount(data.amount);
+    const cents = parseAmount(data.amount, i18n.language);
     if (cents === null) return;
     transfer.mutate(
       {
@@ -109,31 +116,38 @@ export const CreateTransactionModal = ({
     );
   };
 
-  const tab = (value: TransferMode, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={mode === value}
-      onClick={() => switchMode(value)}
-      className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-        mode === value
-          ? "bg-white text-gray-900 shadow dark:bg-gray-700 dark:text-white"
-          : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
-      }`}
-    >
-      {label}
-    </button>
+  // Native radio buttons styled as a segmented control: arrow keys and
+  // screen readers ("1 of 2, selected") work without extra code.
+  const modeOption = (value: TransferMode, label: string) => (
+    <label className="flex-1 cursor-pointer">
+      <input
+        type="radio"
+        name="transfer-mode"
+        value={value}
+        checked={mode === value}
+        onChange={() => switchMode(value)}
+        className="peer sr-only"
+      />
+      <span className="block rounded-md px-3 py-2 text-center text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 peer-checked:bg-white peer-checked:text-gray-900 peer-checked:shadow peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 dark:text-gray-300 dark:hover:text-white dark:peer-checked:bg-gray-700 dark:peer-checked:text-white">
+        {label}
+      </span>
+    </label>
   );
 
   return (
-    <Modal title={t("modals.transaction.title")} onClose={onClose} size="lg">
-      <div
-        role="tablist"
-        className="mb-5 flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-800"
-      >
-        {tab("external", t("modals.transaction.otherUser"))}
-        {tab("internal", t("modals.transaction.myAccounts"))}
-      </div>
+    <Modal
+      title={t("modals.transaction.title")}
+      onClose={onClose}
+      size="lg"
+      busy={transfer.isPending}
+    >
+      <fieldset className="mb-5">
+        <legend className="sr-only">{t("modals.transaction.mode")}</legend>
+        <div className="flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+          {modeOption("external", t("modals.transaction.otherUser"))}
+          {modeOption("internal", t("modals.transaction.myAccounts"))}
+        </div>
+      </fieldset>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <Field
@@ -217,11 +231,20 @@ export const CreateTransactionModal = ({
           label={`${t("modals.transaction.amount")}${source ? ` (${source.currency})` : ""}`}
           required
           error={errors.amount?.message && t(errors.amount.message)}
+          // Says back what will be sent, in the user's own notation, so a
+          // misread amount is caught before it is submitted.
+          hint={
+            source && amountCents !== null
+              ? t("modals.transaction.amountPreview", {
+                  amount: money(amountCents, source.currency),
+                })
+              : undefined
+          }
         >
           <input
             {...register("amount", {
               validate: (value) => {
-                const cents = parseAmount(value);
+                const cents = parseAmount(value, i18n.language);
                 if (cents === null) return "errors.transactions.amountInvalid";
                 if (source && cents > source.balance) {
                   return "errors.transactions.insufficientBalance";
@@ -230,7 +253,7 @@ export const CreateTransactionModal = ({
               },
             })}
             inputMode="decimal"
-            placeholder="0.00"
+            placeholder={amountPlaceholder(i18n.language)}
             autoComplete="off"
             className={inputClass}
           />
@@ -282,7 +305,12 @@ export const CreateTransactionModal = ({
         <FormError error={transfer.error} />
 
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onClose} className={button.secondary}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={transfer.isPending}
+            className={button.secondary}
+          >
             {t("common.cancel")}
           </button>
           <button

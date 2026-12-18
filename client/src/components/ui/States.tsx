@@ -6,7 +6,7 @@ export function LoadingState() {
   const { t } = useTranslation();
   return (
     <div
-      className="flex h-32 items-center justify-center text-gray-500"
+      className="flex h-32 items-center justify-center text-gray-500 dark:text-gray-400"
       aria-busy="true"
     >
       {t("common.loading")}

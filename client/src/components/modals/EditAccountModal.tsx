@@ -36,7 +36,11 @@ export const EditAccountModal = ({
     );
 
   return (
-    <Modal title={t("modals.editAccount.title")} onClose={onClose}>
+    <Modal
+      title={t("modals.editAccount.title")}
+      onClose={onClose}
+      busy={rename.isPending}
+    >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <Field
           label={t("modals.editAccount.name")}
@@ -55,7 +59,12 @@ export const EditAccountModal = ({
         </Field>
         <FormError error={rename.error} />
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onClose} className={button.secondary}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={rename.isPending}
+            className={button.secondary}
+          >
             {t("common.cancel")}
           </button>
           <button

@@ -34,7 +34,11 @@ export const RejectTransferModal = ({
     );
 
   return (
-    <Modal title={t("modals.reject.title")} onClose={onClose}>
+    <Modal
+      title={t("modals.reject.title")}
+      onClose={onClose}
+      busy={reject.isPending}
+    >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <p className="text-gray-600 dark:text-gray-300">
           {t("modals.reject.message")}
@@ -57,7 +61,12 @@ export const RejectTransferModal = ({
         </Field>
         <FormError error={reject.error} />
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onClose} className={button.secondary}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={reject.isPending}
+            className={button.secondary}
+          >
             {t("common.cancel")}
           </button>
           <button

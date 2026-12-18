@@ -105,7 +105,7 @@ export function UserSearch() {
                     {user.username}
                     {user.role === "admin" && (
                       <span className="ml-2">
-                        <Badge tone="blue">admin</Badge>
+                        <Badge tone="blue">{t("roles.admin")}</Badge>
                       </span>
                     )}
                   </td>

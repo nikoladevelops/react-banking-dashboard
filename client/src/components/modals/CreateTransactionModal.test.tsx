@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import i18n from "../../test/i18n";
 import { renderWithProviders } from "../../test/render";
 import {
   API,
@@ -156,7 +157,9 @@ describe("CreateTransactionModal", () => {
 
   it("offers only same-currency accounts for internal transfers", async () => {
     const { user } = setup();
-    await user.click(screen.getByRole("tab", { name: "Between my accounts" }));
+    await user.click(
+      screen.getByRole("radio", { name: "Between my accounts" }),
+    );
     await selectSource(user);
 
     const to = screen.getByLabelText(/^To Account/);
@@ -184,5 +187,135 @@ describe("CreateTransactionModal", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Account is not active",
     );
+  });
+
+  // The list resets to "Select..." when its chosen option disappears, and the
+  // required rule checks the live field, so the old account is never sent.
+  it("never sends to an internal target the new source took off the list", async () => {
+    const post = vi.fn();
+    server.use(
+      http.get(`${API}/accounts`, () =>
+        page([
+          makeAccount(),
+          makeAccount({
+            id: "acc2",
+            name: "Savings",
+            accountNumber: "BG47KSTR96611087654321",
+          }),
+        ]),
+      ),
+      http.post(`${API}/transactions`, post),
+    );
+    const { user } = renderWithProviders(
+      <CreateTransactionModal onClose={vi.fn()} />,
+      { user: customer },
+    );
+    await user.click(
+      screen.getByRole("radio", { name: "Between my accounts" }),
+    );
+    await selectSource(user);
+    const to = screen.getByLabelText(/^To Account/);
+    await user.selectOptions(
+      to,
+      within(to).getByRole("option", { name: /^Savings/ }),
+    );
+
+    // Send from Savings instead: it can no longer be the target as well.
+    const from = screen.getByLabelText(/^From Account/);
+    await user.selectOptions(
+      from,
+      within(from).getByRole("option", { name: /^Savings/ }),
+    );
+    await user.type(screen.getByLabelText(/^Amount/), "10");
+    await user.type(screen.getByLabelText(/^Payment reference/), "Move");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    expect(
+      await screen.findByText("Destination account is required"),
+    ).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("clears the IBAN error when switching to my own accounts", async () => {
+    const { user } = setup();
+    await user.type(screen.getByLabelText(/^To Account/), "XX12");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(
+      await screen.findByText("This is not a valid IBAN"),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("radio", { name: "Between my accounts" }),
+    );
+    expect(
+      screen.queryByText("This is not a valid IBAN"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stays open while the transfer is being sent, then confirms it", async () => {
+    let release = () => {};
+    const sent = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post(`${API}/transactions`, async () => {
+        await sent;
+        return ok(makeTransaction(), undefined, { status: 201 });
+      }),
+    );
+    const { user, onClose } = setup();
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(
+      await within(dialog).findByRole("button", { name: "Processing..." }),
+    ).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Close" }),
+    ).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    release();
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(await screen.findByText("Transfer sent")).toBeInTheDocument();
+  });
+
+  it("says back the amount it will send", async () => {
+    const { user } = setup();
+    await selectSource(user);
+    await user.type(screen.getByLabelText(/^Amount/), "1,250.5");
+    expect(screen.getByText("You will send €1,250.50")).toBeInTheDocument();
+  });
+
+  describe("in Bulgarian", () => {
+    afterEach(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    it("refuses 1,250, which could mean 1.25, and reads 1,25 as 1.25", async () => {
+      await i18n.changeLanguage("bg");
+      const { user } = setup();
+      const from = screen.getByLabelText(/^От сметка/);
+      await user.selectOptions(
+        from,
+        await within(from).findByRole("option", { name: /^Everyday/ }),
+      );
+      const amount = screen.getByLabelText(/^Сума/);
+      expect(amount).toHaveAttribute("placeholder", "0,00");
+
+      await user.type(amount, "1,250");
+      expect(screen.queryByText(/Ще изпратите/)).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Изпрати" }));
+      expect(
+        await screen.findByText(/с най-много 2 знака след десетичната запетая/),
+      ).toBeInTheDocument();
+
+      await user.clear(amount);
+      await user.type(amount, "1,25");
+      expect(screen.getByText(/^Ще изпратите 1,25/)).toBeInTheDocument();
+    });
   });
 });

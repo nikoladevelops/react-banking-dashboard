@@ -28,7 +28,7 @@ export default function UserInfo() {
   const { username } = useParams<{ username: string }>();
   const me = useUserStore((state) => state.user);
   const { data: user, isLoading, error, refetch } = useUserByUsername(username);
-  const { data: accounts = [] } = useUserAccounts(user?.id);
+  const accounts = useUserAccounts(user?.id);
   const block = useBlockUser();
   const unblock = useUnblockUser();
   const setStatus = useSetAccountStatus();
@@ -43,6 +43,9 @@ export default function UserInfo() {
       </div>
     );
   }
+
+  // Segregation of duties: the API refuses deposits into your own accounts.
+  const isMe = user.id === me?.id;
 
   const toggleFrozen = (account: Account) => {
     const status =
@@ -83,7 +86,7 @@ export default function UserInfo() {
       <section className={cardClass}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold">{user.fullNameLatin}</h1>
-          {user.id !== me?.id && (
+          {!isMe && (
             <button
               type="button"
               className={user.isBlocked ? button.success : button.danger}
@@ -100,11 +103,23 @@ export default function UserInfo() {
         <h2 id="user-accounts-heading" className="mb-4 text-xl font-semibold">
           {t("admin.userInfo.accounts")}
         </h2>
-        {accounts.length === 0 ? (
+        {isMe && (
+          <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
+            {t("admin.userInfo.ownAccountsNote")}
+          </p>
+        )}
+        {accounts.isLoading ? (
+          <LoadingState />
+        ) : accounts.error ? (
+          <ErrorState
+            error={accounts.error}
+            onRetry={() => accounts.refetch()}
+          />
+        ) : !accounts.data?.length ? (
           <EmptyState message={t("admin.userInfo.noAccounts")} />
         ) : (
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-            {accounts.map((account) => (
+            {accounts.data.map((account) => (
               <li
                 key={account.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
@@ -140,14 +155,16 @@ export default function UserInfo() {
                           ? t("admin.userInfo.unfreeze")
                           : t("admin.userInfo.freeze")}
                       </button>
-                      <button
-                        type="button"
-                        className={button.primary}
-                        disabled={account.status !== AccountStatus.ACTIVE}
-                        onClick={() => setDepositTo(account)}
-                      >
-                        {t("admin.userInfo.deposit")}
-                      </button>
+                      {!isMe && (
+                        <button
+                          type="button"
+                          className={button.primary}
+                          disabled={account.status !== AccountStatus.ACTIVE}
+                          onClick={() => setDepositTo(account)}
+                        >
+                          {t("admin.userInfo.deposit")}
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -160,7 +177,12 @@ export default function UserInfo() {
       {confirmBlock && (
         <ConfirmationModal
           title={user.isBlocked ? "settings.unblock" : "settings.block"}
-          message={user.username}
+          message={
+            user.isBlocked
+              ? "admin.userInfo.unblockMessage"
+              : "admin.userInfo.blockMessage"
+          }
+          messageValues={{ username: user.username }}
           tone={user.isBlocked ? "primary" : "danger"}
           onConfirm={toggleBlocked}
           onClose={() => setConfirmBlock(false)}

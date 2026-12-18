@@ -50,4 +50,15 @@ describe("DepositModal", () => {
     expect(keys[1]).toBe(keys[0]);
     expect(bodies[0]).toEqual({ amount: "1250.50", title: "Cash deposit" });
   });
+
+  it("says back the amount it will book", async () => {
+    const { user } = renderWithProviders(
+      <DepositModal account={makeAccount()} onClose={vi.fn()} />,
+      { user: admin },
+    );
+    await user.type(screen.getByLabelText(/Amount/), "1 250,50");
+    expect(
+      screen.getByText("€1,250.50 will be added to the account"),
+    ).toBeInTheDocument();
+  });
 });

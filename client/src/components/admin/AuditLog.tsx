@@ -34,11 +34,17 @@ export function AuditLog() {
               {t(`admin.audit.actions.${entry.action}`, {
                 defaultValue: entry.action,
               })}{" "}
-              <span className="font-mono text-xs text-gray-500">
-                {entry.targetType} {entry.targetId.slice(-6)}
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                {t(`admin.audit.targets.${entry.targetType}`, {
+                  defaultValue: entry.targetType,
+                })}{" "}
+                <span className="font-mono">{entry.targetId.slice(-6)}</span>
               </span>
             </span>
-            <time className="text-gray-500" dateTime={entry.createdAt}>
+            <time
+              className="text-gray-500 dark:text-gray-400"
+              dateTime={entry.createdAt}
+            >
               {formatDateTime(entry.createdAt, i18n.language)}
             </time>
           </li>

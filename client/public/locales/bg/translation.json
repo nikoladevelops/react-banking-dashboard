@@ -63,7 +63,9 @@
     "copy": "Копирай",
     "copied": "Копирано!",
     "actions": "Действия",
-    "optional": "по желание"
+    "optional": "по желание",
+    "ok": "Добре",
+    "pagination": "Страници"
   },
   "dashboard": {
     "accounts": {
@@ -153,7 +155,9 @@
       "descriptionField": "Бележка към получателя",
       "available": "Наличност: {{amount}}",
       "largeTransferNote": "Преводи от {{amount}} или повече се проверяват от банката, преди да стигнат до получателя.",
-      "ibanPlaceholder": "BG00 KSTR 0000 0000 0000 00"
+      "ibanPlaceholder": "BG00 KSTR 0000 0000 0000 00",
+      "mode": "Изпращане на пари",
+      "amountPreview": "Ще изпратите {{amount}}"
     },
     "confirmation": {
       "confirm": "Да"
@@ -168,7 +172,8 @@
       "amount": "Сума",
       "description": "Описание",
       "defaultDescription": "Вноска в брой",
-      "submit": "Осчетоводи вноската"
+      "submit": "Осчетоводи вноската",
+      "amountPreview": "Към сметката ще бъдат добавени {{amount}}"
     },
     "reject": {
       "title": "Отхвърляне на превод",
@@ -617,6 +622,11 @@
         "deposit.booked": "осчетоводи вноска",
         "transfer.approved": "одобри превод",
         "transfer.rejected": "отхвърли превод"
+      },
+      "targets": {
+        "user": "потребител",
+        "account": "сметка",
+        "transaction": "превод"
       }
     },
     "reconciliation": {
@@ -651,7 +661,14 @@
       "noAccounts": "Потребителят няма сметки.",
       "freeze": "Замрази",
       "unfreeze": "Размрази",
-      "deposit": "Вноска"
+      "deposit": "Вноска",
+      "blockMessage": "Да бъде ли блокиран {{username}}? Достъпът му спира веднага и не може да влезе, докато не бъде отблокиран.",
+      "unblockMessage": "Да бъде ли отблокиран {{username}}? Ще може отново да влиза.",
+      "ownAccountsNote": "Това са вашите собствени сметки: вноски в тях се осчетоводяват от друг администратор."
     }
+  },
+  "roles": {
+    "user": "Клиент",
+    "admin": "Администратор"
   }
 }

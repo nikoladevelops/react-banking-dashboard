@@ -10,6 +10,7 @@ import { formatDateTime } from "../../utility/format";
 import { formatIban } from "../../utility/iban";
 import { formatMoney } from "../../utility/money";
 import { RejectTransferModal } from "../modals/RejectTransferModal";
+import { lastPage } from "../../utility/paging";
 import { Pagination } from "../ui/Pagination";
 import { EmptyState, ErrorState, LoadingState } from "../ui/States";
 import { button } from "../ui/styles";
@@ -32,6 +33,13 @@ export function PendingTransfers() {
   const approve = useApproveTransfer();
   const transfers = data?.items ?? [];
 
+  // Reviewing the last transfer on the last page (here or by another admin)
+  // would otherwise leave an empty page that says "Nothing to review" while
+  // earlier pages still have transfers waiting.
+  if (data && page > lastPage(data.total, PAGE_SIZE)) {
+    setPage(lastPage(data.total, PAGE_SIZE));
+  }
+
   const onApprove = (id: string) =>
     approve.mutate(id, {
       onSuccess: () => toast.success("toasts.transferApproved"),
@@ -40,7 +48,7 @@ export function PendingTransfers() {
 
   if (isLoading) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
-  if (transfers.length === 0)
+  if (!data || data.total === 0)
     return <EmptyState message={t("admin.pending.empty")} />;
 
   return (
@@ -60,7 +68,7 @@ export function PendingTransfers() {
                 {formatIban(tx.fromAccountNumber ?? "")} →{" "}
                 {formatIban(tx.toAccountNumber)}
               </p>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-gray-500 dark:text-gray-400">
                 {t("admin.pending.requested")}{" "}
                 {formatDateTime(tx.createdAt, i18n.language)}
               </p>

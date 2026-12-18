@@ -12,6 +12,8 @@ import { EditAccountModal } from "../modals/EditAccountModal";
 import { Badge } from "../ui/Badge";
 import { accountStatusTone } from "../ui/badgeTones";
 import { CopyButton } from "../ui/CopyButton";
+import { Modal } from "../ui/Modal";
+import { lastPage } from "../../utility/paging";
 import { Pagination } from "../ui/Pagination";
 import { EmptyState, ErrorState, LoadingState } from "../ui/States";
 import { button, cardClass } from "../ui/styles";
@@ -44,11 +46,18 @@ export const Accounts = () => {
   const accounts = data?.items ?? [];
   const closeDialog = () => setDialog(null);
 
+  // Closing the only account on the last page leaves that page empty: step
+  // back to the new last page.
+  if (data && page > lastPage(data.total, PAGE_SIZE)) {
+    setPage(lastPage(data.total, PAGE_SIZE));
+  }
+
   const confirmClose = async (account: Account) => {
     await closeAccount.mutateAsync(account.id);
     toast.success("toasts.accountClosed");
-    if (accounts.length === 1 && page > 0) setPage(page - 1);
   };
+  const closeBlockedReason =
+    dialog?.kind === "close" ? closeBlockedBy(dialog.account) : null;
 
   return (
     <section className="w-full" aria-labelledby="accounts-heading">
@@ -133,11 +142,8 @@ export const Accounts = () => {
                 <button
                   type="button"
                   className={button.ghostDanger}
-                  disabled={closeBlockedBy(account) !== null}
-                  title={(() => {
-                    const reason = closeBlockedBy(account);
-                    return reason ? t(reason) : undefined;
-                  })()}
+                  // Not disabled: a disabled button cannot be focused or
+                  // tapped, so it could never say why. This one explains.
                   onClick={() => setDialog({ kind: "close", account })}
                 >
                   {t("dashboard.accounts.close")}
@@ -161,7 +167,27 @@ export const Accounts = () => {
       {dialog?.kind === "rename" && (
         <EditAccountModal account={dialog.account} onClose={closeDialog} />
       )}
-      {dialog?.kind === "close" && (
+      {dialog?.kind === "close" && closeBlockedReason && (
+        <Modal
+          title={t("modals.closeAccount.title")}
+          onClose={closeDialog}
+          size="sm"
+        >
+          <p className="mb-6 text-gray-600 dark:text-gray-300">
+            {t(closeBlockedReason)}
+          </p>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={closeDialog}
+              className={button.primary}
+            >
+              {t("common.ok")}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog?.kind === "close" && !closeBlockedReason && (
         <ConfirmationModal
           title="modals.closeAccount.title"
           message="modals.closeAccount.message"
