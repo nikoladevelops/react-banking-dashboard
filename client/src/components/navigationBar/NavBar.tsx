@@ -12,16 +12,16 @@ export default function NavBar() {
 
   return (
     <>
-      <nav className="flex max-xl:text-2xl max-xl:flex-col w-full p-10 gap-5 max-xl:gap-10 justify-between items-center bg-white dark:bg-[#0c0e36] border-b border-gray-200 dark:border-black">
+      <nav className="flex max-2xl:text-2xl max-2xl:flex-col w-full p-10 gap-5 max-2xl:gap-10 justify-between items-center bg-white dark:bg-[#0c0e36] border-b border-gray-200 dark:border-black">
         {/* Logo And Toggle Button */}
-        <div className="flex max-xl:w-full justify-between items-center">
+        <div className="flex max-2xl:w-full justify-between items-center">
           <NavLogo />
           <button
             type="button"
             onClick={toggleMainNav}
             aria-expanded={isMainNavOpen}
             aria-label="Menu"
-            className="xl:hidden hover-themed"
+            className="2xl:hidden hover-themed"
           >
             {isMainNavOpen ? (
               <Close width="45" height="45" aria-hidden="true" />
@@ -32,10 +32,10 @@ export default function NavBar() {
         </div>
         {/* NavBar Content */}
         <NavLinks
-          className={`${isMainNavOpen ? "flex" : "hidden"} xl:flex max-xl:flex-col gap-5 max-xl:gap-10 justify-center items-center text-center`}
+          className={`${isMainNavOpen ? "flex" : "hidden"} 2xl:flex max-2xl:flex-col gap-5 max-2xl:gap-10 justify-center items-center text-center`}
         />
         <NavAuth
-          className={`${isMainNavOpen ? "flex" : "hidden"} xl:flex max-xl:flex-col justify-center items-center gap-5 max-xl:gap-10 text-center`}
+          className={`${isMainNavOpen ? "flex" : "hidden"} 2xl:flex max-2xl:flex-col justify-center items-center gap-5 max-2xl:gap-10 text-center`}
         />
       </nav>
     </>
