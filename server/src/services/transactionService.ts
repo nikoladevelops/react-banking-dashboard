@@ -230,9 +230,12 @@ async function explainReviewFailure(
       "Transaction not found",
       ErrorKeys.transactions.notFound,
     );
-  if (tx.executedBy.toString() === reviewerId) {
+  const involved = [tx.executedBy, tx.fromOwner, tx.toOwner].some(
+    (id) => id?.toString() === reviewerId,
+  );
+  if (involved) {
     throw new ForbiddenError(
-      "You cannot review a transfer you made yourself",
+      "You cannot review a transfer from or to your own accounts",
       ErrorKeys.transactions.cannotReviewOwn,
     );
   }
@@ -269,7 +272,10 @@ function sourceAccountOf(tx: ITransaction): Types.ObjectId {
   return tx.fromAccount;
 }
 
-/** Four-eyes rule: a different person than the sender completes the transfer. */
+/**
+ * Four-eyes rule: someone other than the sender, and other than anyone whose
+ * account the transfer touches, completes it.
+ */
 export async function approveTransfer(
   actor: UserContext,
   id: string,

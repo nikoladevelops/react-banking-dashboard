@@ -135,7 +135,10 @@ class TransactionRepository {
       {
         _id: id,
         status: TransactionStatus.PENDING,
+        // Four eyes: not the sender, and not someone whose account it touches.
         executedBy: { $ne: reviewer },
+        fromOwner: { $ne: reviewer },
+        toOwner: { $ne: reviewer },
       },
       {
         $set: {
