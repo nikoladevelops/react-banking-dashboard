@@ -6,6 +6,9 @@ info:
 http:
   method: POST
   url: "{{baseURL}}/api/admin/accounts/{{aliceAccountId}}/deposit"
+  headers:
+    - name: Idempotency-Key
+      value: "{{depositKey}}"
   body:
     type: json
     data: |-
@@ -16,6 +19,13 @@ http:
   auth: inherit
 
 runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("depositKey", "bruno-deposit-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+    - type: after-response
+      code: |-
+        bru.setVar("depositId", res.getBody().data.id);
   assertions:
     - expression: res.status
       operator: eq

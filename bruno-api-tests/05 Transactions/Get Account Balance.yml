@@ -16,6 +16,13 @@ runtime:
     - expression: res.body.data.balance
       operator: eq
       value: "397450"
+    - expression: res.body.data.pendingTransfers
+      operator: eq
+      value: "1"
+
+docs: |-
+  The large transfer is already debited (held) and counted as pending, which
+  keeps the account from being closed until an admin reviews it.
 
 settings:
   encodeUrl: true
