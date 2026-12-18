@@ -25,9 +25,18 @@ export interface IUser {
   phone: string;
   address: string;
 
+  /** Logins started since the last success; capped atomically at MAX_FAILED_LOGINS. */
   failedLoginAttempts: number;
   lockUntil?: Date;
   passwordChangedAt?: Date;
+
+  /**
+   * Bumped inside the transaction that opens an account for this user. The
+   * write makes two simultaneous openings (or an opening and the deletion of
+   * the user) conflict, so the open-account limit cannot be raced and no
+   * account can be left without an owner.
+   */
+  accountsRevision: number;
 
   createdAt: Date;
   updatedAt: Date;
@@ -67,15 +76,20 @@ const userSchema = new Schema<IUser>(
     failedLoginAttempts: { type: Number, default: 0 },
     lockUntil: { type: Date },
     passwordChangedAt: { type: Date },
+    accountsRevision: { type: Number, default: 0 },
   },
   { timestamps: true },
 );
 
 userSchema.index({ role: 1, isBlocked: 1 });
 
+export function hashPassword(plain: string): Promise<string> {
+  return bcrypt.hash(plain, env().BCRYPT_ROUNDS);
+}
+
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
-  this.password = await bcrypt.hash(this.password, env().BCRYPT_ROUNDS);
+  this.password = await hashPassword(this.password);
   if (!this.isNew) this.passwordChangedAt = new Date();
 });
 

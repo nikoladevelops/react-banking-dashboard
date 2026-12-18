@@ -1,15 +1,18 @@
 import type { Response } from "express";
 import { currentUser } from "../middleware/auth.js";
 import { toTransactionResponse } from "../mappers/transactionMapper.js";
-import { toValidationError } from "../middleware/validate.js";
 import * as transactionService from "../services/transactionService.js";
 import { successResponse } from "../utils/response.js";
-import {
-  idempotencyKeySchema,
-  type CreateTransferInput,
-  type TransactionListQuery,
+import type {
+  CreateTransferInput,
+  TransactionListQuery,
 } from "../validation/transaction.schemas.js";
-import { withValidatedQuery, type ValidatedRequest } from "./http.js";
+import {
+  idempotencyKeyOf,
+  sendMoneyMovement,
+  withValidatedQuery,
+  type ValidatedRequest,
+} from "./http.js";
 
 export const getTransactionHistory = withValidatedQuery<TransactionListQuery>(
   async (req, res) => {
@@ -46,16 +49,10 @@ export const createTransaction = async (
   res: Response,
 ) => {
   const user = currentUser(req);
-  const key = idempotencyKeySchema.safeParse(req.get("idempotency-key"));
-  if (!key.success) throw toValidationError(key.error);
-
-  const { transaction, replayed } = await transactionService.transfer(
+  const result = await transactionService.transfer(
     user,
     req.body,
-    key.data,
+    idempotencyKeyOf(req),
   );
-  if (replayed) res.set("Idempotent-Replayed", "true");
-  res
-    .status(replayed ? 200 : 201)
-    .json(successResponse(toTransactionResponse(transaction, user.id)));
+  sendMoneyMovement(res, result, (tx) => toTransactionResponse(tx, user.id));
 };

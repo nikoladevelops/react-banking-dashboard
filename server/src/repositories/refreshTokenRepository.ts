@@ -47,8 +47,11 @@ class RefreshTokenRepository {
     );
   }
 
-  async deleteAllForUser(user: Types.ObjectId | string): Promise<void> {
-    await RefreshToken.deleteMany({ user });
+  async deleteAllForUser(
+    user: Types.ObjectId | string,
+    session: ClientSession,
+  ): Promise<void> {
+    await RefreshToken.deleteMany({ user }, { session });
   }
 }
 

@@ -16,7 +16,7 @@ async function authenticate(req: Request): Promise<UserContext> {
     );
   }
 
-  const { sub } = verifyAccessToken(token);
+  const { sub, iat } = verifyAccessToken(token);
 
   // Loaded on every request so that blocking a user or changing their role
   // takes effect immediately, not when their token expires.
@@ -28,6 +28,17 @@ async function authenticate(req: Request): Promise<UserContext> {
     throw new ForbiddenError(
       "User account is blocked",
       ErrorKeys.auth.accountBlocked,
+    );
+  }
+  // A password change ends every session, including access tokens issued
+  // before it (JWT times are whole seconds, so compare in seconds).
+  if (
+    user.passwordChangedAt &&
+    iat < Math.floor(user.passwordChangedAt.getTime() / 1000)
+  ) {
+    throw new UnauthorizedError(
+      "Token issued before the password changed",
+      ErrorKeys.auth.tokenInvalid,
     );
   }
 

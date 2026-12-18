@@ -6,6 +6,7 @@ import "../../src/models/Account.js";
 import "../../src/models/Transaction.js";
 import "../../src/models/RefreshToken.js";
 import "../../src/models/AuditLog.js";
+import { applyCollectionValidators } from "../../src/config/dbGuards.js";
 
 /**
  * Connects to a fresh database for the current test file, builds all indexes
@@ -19,6 +20,8 @@ export function useTestDatabase(): void {
     await Promise.all(
       Object.values(mongoose.models).map((model) => model.syncIndexes()),
     );
+    // The same database-level guards as in production.
+    await applyCollectionValidators();
   });
 
   afterEach(async () => {

@@ -5,6 +5,7 @@ import {
 } from "../enums/transaction.enum.js";
 import { generateIban, isValidIban } from "../utils/iban.js";
 import { blindIndex, encryptPii, lastDigits } from "../utils/pii.js";
+import { applyCollectionValidators } from "../config/dbGuards.js";
 import { reconcile } from "../services/ledgerService.js";
 import { runScript } from "./runScript.js";
 
@@ -17,8 +18,14 @@ import { runScript } from "./runScript.js";
  *  3. Transactions: add type, account and owner references. Transactions that
  *     point to accounts which were hard-deleted (v1 allowed it) are moved to
  *     `transactions_orphaned`.
- *  4. Balances that the history cannot explain (v1 "initial deposit") get an
+ *  4. Accounts: `pendingTransfers` set from the transfers actually waiting
+ *     for approval (it guards closing an account with money in flight).
+ *  5. Balances that the history cannot explain (v1 "initial deposit") get an
  *     "Opening balance (migrated)" deposit, so reconciliation passes.
+ *  6. Database validators (no negative or fractional balances, ...) installed.
+ *
+ * Run it while the API is stopped. Every step only changes what still needs
+ * changing, so running it again is safe.
  */
 const apply = process.argv.includes("--apply");
 
@@ -131,7 +138,35 @@ await runScript("migrate", async () => {
     `Transactions: ${backfilled} backfilled, ${orphaned} orphaned (moved aside).`,
   );
 
-  // 4. Opening balances -------------------------------------------------------
+  // 4. Pending-transfer counters ------------------------------------------------
+  const pendingCounts = new Map<string, number>();
+  for await (const tx of transactions.find(
+    { status: TransactionStatus.PENDING },
+    { projection: { fromAccount: 1, toAccount: 1 } },
+  )) {
+    for (const id of [tx.fromAccount, tx.toAccount]) {
+      if (id)
+        pendingCounts.set(String(id), (pendingCounts.get(String(id)) ?? 0) + 1);
+    }
+  }
+  let countersSet = 0;
+  for await (const account of accounts.find(
+    {},
+    { projection: { pendingTransfers: 1 } },
+  )) {
+    const actual = pendingCounts.get(String(account._id)) ?? 0;
+    if (account.pendingTransfers !== actual) {
+      if (apply)
+        await accounts.updateOne(
+          { _id: account._id },
+          { $set: { pendingTransfers: actual } },
+        );
+      countersSet++;
+    }
+  }
+  log(`Accounts: ${countersSet} pending-transfer counters set.`);
+
+  // 5. Opening balances -------------------------------------------------------
   if (!apply) {
     log(
       "Opening balances are computed after the steps above are applied; run with --apply.",
@@ -169,9 +204,18 @@ await runScript("migrate", async () => {
   }
   log(`Opening balances: ${openings} created.`);
 
+  // 6. Database validators ---------------------------------------------------
+  const guarded = await applyCollectionValidators();
+  log(
+    guarded
+      ? "Database validators installed."
+      : "Database validators NOT installed (the database user lacks collMod).",
+  );
+
   const after = await reconcile();
   log(
-    `Reconciliation: ${after.mismatches.length} mismatches across ${after.checkedAccounts} accounts.`,
+    `Reconciliation: ${after.mismatches.length} mismatches and ${after.problems.length} other problems across ${after.checkedAccounts} accounts.`,
   );
-  return after.mismatches.length === 0 ? 0 : 1;
+  for (const problem of after.problems) console.warn(JSON.stringify(problem));
+  return after.ok ? 0 : 1;
 });

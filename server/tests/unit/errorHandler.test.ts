@@ -50,6 +50,32 @@ describe("errorHandler", () => {
     expect(res.body.errorCode).toBe(ErrorKeys.validation.invalidId);
   });
 
+  it("answers retryable database errors with 503 and Retry-After", async () => {
+    const conflict = new mongoose.mongo.MongoServerError({
+      message: "WriteConflict",
+      code: 112,
+    });
+    conflict.addErrorLabel("TransientTransactionError");
+    const busy = await request(appThatThrows(conflict)).get("/boom");
+    expect(busy.status).toBe(503);
+    expect(busy.headers["retry-after"]).toBe("1");
+    expect(busy.body.errorCode).toBe(ErrorKeys.server.busy);
+
+    const down = await request(
+      appThatThrows(new mongoose.mongo.MongoNetworkError("connection reset")),
+    ).get("/boom");
+    expect(down.status).toBe(503);
+    expect(down.body.errorCode).toBe(ErrorKeys.server.databaseUnavailable);
+  });
+
+  it("keeps a write refused by a database validator a 500 (it is a bug)", async () => {
+    const refused = Object.assign(new Error("Document failed validation"), {
+      code: 121,
+    });
+    const res = await request(appThatThrows(refused)).get("/boom");
+    expect(res.status).toBe(500);
+  });
+
   it("hides unexpected errors behind a generic 500", async () => {
     const res = await request(
       appThatThrows(new Error("database password is hunter2")),

@@ -18,6 +18,8 @@ async function main(): Promise<void> {
   const { logger } = await import("./config/logger.js");
 
   await connectDB(env().MONGO_URI);
+  const { applyCollectionValidators } = await import("./config/dbGuards.js");
+  await applyCollectionValidators();
 
   const app = createApp();
   const server = app.listen(env().PORT, () => {

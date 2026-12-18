@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import type { ClientSession, Types } from "mongoose";
 import { ErrorKeys } from "../constants/errorKeys.js";
 import { AuditAction } from "../enums/audit.enum.js";
 import { Role } from "../enums/role.enum.js";
@@ -61,42 +61,57 @@ async function assertUnique(
   }
 }
 
-export async function createUser(input: CreateUserInput): Promise<IUser> {
+export async function createUser(
+  input: CreateUserInput,
+  session?: ClientSession,
+): Promise<IUser> {
   const egnHash = blindIndex(input.egn);
   // Friendly errors for the common case; unique indexes still catch races.
   await assertUnique({ username: input.username, email: input.email, egnHash });
 
-  return userRepository.create({
-    username: input.username,
-    password: input.password,
-    role: input.role,
-    email: input.email,
-    egnEncrypted: encryptPii(input.egn),
-    egnHash,
-    egnLast4: lastDigits(input.egn),
-    ...(input.identityDoc
-      ? {
-          identityDocEncrypted: encryptPii(input.identityDoc),
-          identityDocLast4: lastDigits(input.identityDoc),
-        }
-      : {}),
-    fullNameCyrillic: input.fullNameCyrillic,
-    fullNameLatin: input.fullNameLatin,
-    phone: input.phone,
-    address: input.address,
-  });
+  return userRepository.create(
+    {
+      username: input.username,
+      password: input.password,
+      role: input.role,
+      email: input.email,
+      egnEncrypted: encryptPii(input.egn),
+      egnHash,
+      egnLast4: lastDigits(input.egn),
+      ...(input.identityDoc
+        ? {
+            identityDocEncrypted: encryptPii(input.identityDoc),
+            identityDocLast4: lastDigits(input.identityDoc),
+          }
+        : {}),
+      fullNameCyrillic: input.fullNameCyrillic,
+      fullNameLatin: input.fullNameLatin,
+      phone: input.phone,
+      address: input.address,
+    },
+    session,
+  );
 }
 
+/** Admin actions and their audit entries commit together, or not at all. */
 export async function adminCreateUser(
   actor: UserContext,
   input: CreateUserInput,
 ): Promise<IUser> {
-  const user = await createUser(input);
-  await auditService.record(actor, AuditAction.USER_CREATED, "user", user._id, {
-    username: user.username,
-    role: user.role,
+  return runInTransaction(async (session) => {
+    // A new document on every attempt, so the save hook hashes the password
+    // even when the transaction is retried.
+    const user = await createUser(input, session);
+    await auditService.record(
+      actor,
+      AuditAction.USER_CREATED,
+      "user",
+      user._id,
+      { username: user.username, role: user.role },
+      session,
+    );
+    return user;
   });
-  return user;
 }
 
 export async function getUserByIdOrThrow(
@@ -188,30 +203,36 @@ export async function updateUser(
     id,
   );
 
-  const updated = await userRepository.update(id, update);
-  if (!updated)
-    throw new NotFoundError("User not found", ErrorKeys.users.userNotFound);
+  return runInTransaction(async (session) => {
+    const updated = await userRepository.update(id, update, session);
+    if (!updated)
+      throw new NotFoundError("User not found", ErrorKeys.users.userNotFound);
 
-  await auditService.record(
-    actor,
-    AuditAction.USER_UPDATED,
-    "user",
-    updated._id,
-    {
-      fields: Object.keys(input)
-        .filter((key) => key !== "egn" && key !== "identityDoc")
-        .concat(
-          input.egn !== undefined ? ["egn"] : [],
-          "identityDoc" in input ? ["identityDoc"] : [],
-        ),
-    },
-  );
-  return updated;
+    await auditService.record(
+      actor,
+      AuditAction.USER_UPDATED,
+      "user",
+      updated._id,
+      {
+        fields: Object.keys(input)
+          .filter((key) => key !== "egn" && key !== "identityDoc")
+          .concat(
+            input.egn !== undefined ? ["egn"] : [],
+            "identityDoc" in input ? ["identityDoc"] : [],
+          ),
+      },
+      session,
+    );
+    return updated;
+  });
 }
 
 /**
  * Deleting a customer with accounts would orphan their money and history, so
- * it is refused: block the user instead.
+ * it is refused: block the user instead. The check and the delete share a
+ * transaction with the account opening's write to the user document (see
+ * accountService.createAccount), so an account opened at that very moment
+ * either makes this refuse or fails itself.
  */
 export async function deleteUser(
   actor: UserContext,
@@ -223,28 +244,32 @@ export async function deleteUser(
       ErrorKeys.users.cantDeleteSelf,
     );
   }
-  const user = await getUserByIdOrThrow(id);
-  if ((await accountRepository.countByOwner(user._id)) > 0) {
-    throw new ConflictError(
-      "User still has bank accounts",
-      ErrorKeys.users.hasAccounts,
-    );
-  }
 
-  const deleted = await userRepository.delete(id);
-  if (!deleted)
-    throw new NotFoundError("User not found", ErrorKeys.users.userNotFound);
-  await refreshTokenRepository.deleteAllForUser(deleted._id);
-  await auditService.record(
-    actor,
-    AuditAction.USER_DELETED,
-    "user",
-    deleted._id,
-    {
-      username: deleted.username,
-    },
-  );
-  return deleted;
+  return runInTransaction(async (session) => {
+    const user = await userRepository.findById(id, session);
+    if (!user)
+      throw new NotFoundError("User not found", ErrorKeys.users.userNotFound);
+    if ((await accountRepository.countByOwner(user._id, session)) > 0) {
+      throw new ConflictError(
+        "User still has bank accounts",
+        ErrorKeys.users.hasAccounts,
+      );
+    }
+
+    const deleted = await userRepository.delete(id, session);
+    if (!deleted)
+      throw new NotFoundError("User not found", ErrorKeys.users.userNotFound);
+    await refreshTokenRepository.deleteAllForUser(deleted._id, session);
+    await auditService.record(
+      actor,
+      AuditAction.USER_DELETED,
+      "user",
+      deleted._id,
+      { username: deleted.username },
+      session,
+    );
+    return deleted;
+  });
 }
 
 async function setBlocked(

@@ -8,6 +8,8 @@ import { UnauthorizedError } from "../utils/errors.js";
 
 export interface AccessTokenPayload {
   sub: string;
+  /** Issued at, in seconds since the epoch. */
+  iat: number;
 }
 
 export interface IssuedTokens {
@@ -42,13 +44,17 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
     const decoded = jwt.verify(token, env().JWT_SECRET, {
       algorithms: [ALGORITHM], // never accept "none" or another algorithm
     });
-    if (typeof decoded === "string" || typeof decoded.sub !== "string") {
+    if (
+      typeof decoded === "string" ||
+      typeof decoded.sub !== "string" ||
+      typeof decoded.iat !== "number"
+    ) {
       throw new UnauthorizedError(
         "Malformed token",
         ErrorKeys.auth.tokenInvalid,
       );
     }
-    return { sub: decoded.sub };
+    return { sub: decoded.sub, iat: decoded.iat };
   } catch (err) {
     if (err instanceof jwt.TokenExpiredError) {
       throw new UnauthorizedError("Token expired", ErrorKeys.auth.tokenExpired);

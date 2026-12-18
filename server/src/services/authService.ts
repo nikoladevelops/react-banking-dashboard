@@ -2,8 +2,10 @@ import bcrypt from "bcrypt";
 import { env } from "../config/env.js";
 import { ErrorKeys } from "../constants/errorKeys.js";
 import { Role } from "../enums/role.enum.js";
-import type { IUser } from "../models/User.js";
+import { hashPassword, type IUser } from "../models/User.js";
+import refreshTokenRepository from "../repositories/refreshTokenRepository.js";
 import userRepository from "../repositories/userRepository.js";
+import { runInTransaction } from "../utils/db.js";
 import {
   BadRequestError,
   ForbiddenError,
@@ -58,7 +60,15 @@ export async function login(
     );
   }
 
-  if (user.lockUntil && user.lockUntil.getTime() > Date.now()) {
+  // Claim an attempt before checking the password. The claim is one atomic
+  // conditional update, so parallel guesses cannot get more than
+  // MAX_FAILED_LOGINS password checks before the account locks.
+  const attempt = await userRepository.reserveLoginAttempt(
+    user._id,
+    env().MAX_FAILED_LOGINS,
+    env().LOCKOUT_MINUTES * 60 * 1000,
+  );
+  if (!attempt) {
     throw new TooManyRequestsError(
       "Account temporarily locked",
       ErrorKeys.auth.accountLocked,
@@ -66,12 +76,8 @@ export async function login(
   }
 
   if (!(await user.comparePassword(input.password))) {
-    const { locked } = await userRepository.recordFailedLogin(
-      user._id,
-      env().MAX_FAILED_LOGINS,
-      env().LOCKOUT_MINUTES * 60 * 1000,
-    );
-    if (locked) {
+    // The claim that used up the last attempt has locked the account already.
+    if (attempt.lockUntil) {
       throw new TooManyRequestsError(
         "Account temporarily locked",
         ErrorKeys.auth.accountLocked,
@@ -83,16 +89,14 @@ export async function login(
     );
   }
 
+  await userRepository.clearLoginFailures(user._id);
+
   // Only revealed to someone who knows the password.
   if (user.isBlocked) {
     throw new ForbiddenError(
       "Account is blocked",
       ErrorKeys.auth.accountBlocked,
     );
-  }
-
-  if (user.failedLoginAttempts > 0 || user.lockUntil) {
-    await userRepository.clearLoginFailures(user._id);
   }
 
   const tokens = await tokenService.issueTokens(user._id, client);
@@ -157,9 +161,13 @@ export async function changePassword(
     );
   }
 
-  user.password = input.newPassword;
-  await user.save();
-
-  await tokenService.revokeAllSessions(user._id);
+  const passwordHash = await hashPassword(input.newPassword);
+  // The new password and the end of every existing session commit together:
+  // a stolen session cannot survive the password change that was meant to end it.
+  // (Access tokens issued before the change are refused too: see middleware/auth.ts.)
+  await runInTransaction(async (session) => {
+    await userRepository.setPassword(user._id, passwordHash, session);
+    await refreshTokenRepository.revokeAllForUser(user._id, session);
+  });
   return tokenService.issueTokens(user._id, client);
 }

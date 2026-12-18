@@ -135,9 +135,30 @@ describe("login", () => {
       .send({ username: body.username, password: PASSWORD });
     expect(correct.status).toBe(429);
 
-    // 15 minutes later the lock has expired.
+    // 15 minutes later the lock has expired, and the count starts over.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 16 * 60 * 1000);
+    await request(app)
+      .post("/api/auth/login")
+      .send({ username: body.username, password: "Wrong!pass1" })
+      .expect(401);
+    await request(app)
+      .post("/api/auth/login")
+      .send({ username: body.username, password: PASSWORD })
+      .expect(200);
+    const after = await User.findOne({ username: body.username }).lean();
+    expect(after).toMatchObject({ failedLoginAttempts: 0 });
+    expect(after?.lockUntil).toBeUndefined();
+  });
+
+  it("never locks anyone out for good, even after a crash mid-login", async () => {
+    // Attempts used up but no lock, as a failure between two writes could
+    // once leave it: no expiry would ever have cleared this.
+    const { body } = await signUp(app);
+    await User.updateOne(
+      { username: body.username },
+      { $set: { failedLoginAttempts: 5 }, $unset: { lockUntil: 1 } },
+    );
     await request(app)
       .post("/api/auth/login")
       .send({ username: body.username, password: PASSWORD })

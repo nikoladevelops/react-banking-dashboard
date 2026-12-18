@@ -1,5 +1,6 @@
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { env } from "../config/env.js";
+import { logger } from "../config/logger.js";
 import { ErrorKeys } from "../constants/errorKeys.js";
 import { AccountStatus } from "../enums/account.enum.js";
 import { AuditAction } from "../enums/audit.enum.js";
@@ -11,16 +12,11 @@ import type { ITransaction } from "../models/Transaction.js";
 import accountRepository from "../repositories/accountRepository.js";
 import transactionRepository from "../repositories/transactionRepository.js";
 import type { UserContext } from "../types/userContext.js";
-import {
-  duplicateKeyField,
-  isDuplicateKeyError,
-  runInTransaction,
-} from "../utils/db.js";
+import { runInTransaction } from "../utils/db.js";
 import {
   BadRequestError,
   ForbiddenError,
   NotFoundError,
-  UnprocessableError,
 } from "../utils/errors.js";
 import type { Pagination } from "../validation/common.js";
 import type {
@@ -28,12 +24,10 @@ import type {
   TransactionListQuery,
 } from "../validation/transaction.schemas.js";
 import * as auditService from "./auditService.js";
+import { assertCredited } from "./credits.js";
+import { runOnce, type MoneyMovementResult } from "./idempotency.js";
 
-export interface TransferResult {
-  transaction: ITransaction;
-  /** True when this was a retry of a request that had already succeeded. */
-  replayed: boolean;
-}
+export type TransferResult = MoneyMovementResult;
 
 function isVisibleTo(tx: ITransaction, userId: string): boolean {
   return (
@@ -77,20 +71,16 @@ export async function listUserTransactions(
 }
 
 /** A replayed request must describe the same transfer as the original. */
-function assertSameRequest(
+function isSameTransfer(
   existing: ITransaction,
   input: CreateTransferInput,
-): void {
-  const same =
+): boolean {
+  return (
+    existing.type === TransactionType.TRANSFER &&
     existing.fromAccountNumber === input.fromAccountNumber &&
     existing.toAccountNumber === input.toAccountNumber &&
-    existing.amount === input.amountCents;
-  if (!same) {
-    throw new UnprocessableError(
-      "Idempotency key was already used for a different transfer",
-      ErrorKeys.transactions.idempotencyKeyReused,
-    );
-  }
+    existing.amount === input.amountCents
+  );
 }
 
 /**
@@ -99,7 +89,9 @@ function assertSameRequest(
  * or nothing changes at all.
  *
  * Large transfers (>= LARGE_TRANSFER_THRESHOLD_CENTS) debit the sender
- * immediately but only credit the recipient once an admin approves them.
+ * immediately ("hold") but only credit the recipient once an admin approves.
+ * Both accounts count the transfer in `pendingTransfers` meanwhile, which
+ * keeps either of them from being closed while it is in flight.
  */
 export async function transfer(
   user: UserContext,
@@ -108,19 +100,11 @@ export async function transfer(
 ): Promise<TransferResult> {
   const userId = new Types.ObjectId(user.id);
 
-  if (idempotencyKey) {
-    const existing = await transactionRepository.findByIdempotencyKey(
-      userId,
-      idempotencyKey,
-    );
-    if (existing) {
-      assertSameRequest(existing, input);
-      return { transaction: existing, replayed: true };
-    }
-  }
-
-  try {
-    const transaction = await runInTransaction(async (session) => {
+  return runOnce(
+    userId,
+    idempotencyKey,
+    (existing) => isSameTransfer(existing, input),
+    async (session) => {
       // Sequential on purpose: a transaction's session cannot run operations in parallel.
       const from = await accountRepository.findByAccountNumber(
         input.fromAccountNumber,
@@ -162,12 +146,17 @@ export async function transfer(
         );
       }
 
-      // Check-and-debit in a single atomic update: the guard that prevents
-      // overdrafts even when many transfers run at the same time.
+      const needsApproval =
+        input.amountCents >= env().LARGE_TRANSFER_THRESHOLD_CENTS;
+
+      // The checks above read a snapshot; these conditional updates re-check
+      // against the live documents, and any concurrent change to the same
+      // account makes MongoDB abort and retry this whole function.
       const debited = await accountRepository.debitIfSufficient(
         from._id,
         input.amountCents,
         session,
+        { holdForApproval: needsApproval },
       );
       if (!debited) {
         throw new BadRequestError(
@@ -176,23 +165,23 @@ export async function transfer(
         );
       }
 
-      const needsApproval =
-        input.amountCents >= env().LARGE_TRANSFER_THRESHOLD_CENTS;
-      if (!needsApproval) {
-        const credited = await accountRepository.credit(
+      if (needsApproval) {
+        // Writes the recipient too, so closing it now conflicts with this transfer.
+        const reserved = await accountRepository.reserveIncoming(
           to._id,
-          input.amountCents,
           session,
-          {
-            requireActive: true,
-          },
         );
-        if (!credited) {
+        if (!reserved) {
           throw new BadRequestError(
             "Account is not active",
             ErrorKeys.transactions.accountNotActive,
           );
         }
+      } else {
+        assertCredited(
+          await accountRepository.credit(to._id, input.amountCents, session),
+          ErrorKeys.transactions.accountNotActive,
+        );
       }
 
       return transactionRepository.create(
@@ -217,26 +206,8 @@ export async function transfer(
         },
         session,
       );
-    });
-    return { transaction, replayed: false };
-  } catch (err) {
-    // Two identical requests raced: the unique index let exactly one through.
-    if (
-      idempotencyKey &&
-      isDuplicateKeyError(err) &&
-      duplicateKeyField(err) === "idempotencyKey"
-    ) {
-      const existing = await transactionRepository.findByIdempotencyKey(
-        userId,
-        idempotencyKey,
-      );
-      if (existing) {
-        assertSameRequest(existing, input);
-        return { transaction: existing, replayed: true };
-      }
-    }
-    throw err;
-  }
+    },
+  );
 }
 
 // ---- Admin: approval of large transfers ------------------------------------
@@ -271,6 +242,33 @@ async function explainReviewFailure(
   );
 }
 
+/** Both accounts stop counting a transfer as pending once it is reviewed. */
+async function releaseHolds(
+  tx: ITransaction,
+  session: ClientSession,
+): Promise<void> {
+  for (const account of [tx.fromAccount, tx.toAccount]) {
+    if (
+      account &&
+      !(await accountRepository.releasePending(account, session))
+    ) {
+      // Only possible for transfers created before the counter existed (the
+      // migration backfills it); reconciliation reports any drift.
+      logger.warn(
+        { transactionId: tx._id.toString(), accountId: account.toString() },
+        "Pending transfer counter was already zero",
+      );
+    }
+  }
+}
+
+function sourceAccountOf(tx: ITransaction): Types.ObjectId {
+  if (!tx.fromAccount) {
+    throw new Error(`Pending transaction ${tx._id} has no source account`);
+  }
+  return tx.fromAccount;
+}
+
 /** Four-eyes rule: a different person than the sender completes the transfer. */
 export async function approveTransfer(
   actor: UserContext,
@@ -278,6 +276,8 @@ export async function approveTransfer(
 ): Promise<ITransaction> {
   const reviewer = new Types.ObjectId(actor.id);
   const result = await runInTransaction(async (session) => {
+    // The status change is a conditional update: of two admins acting at the
+    // same moment, one conflicts, is retried, and then finds nothing pending.
     const tx = await transactionRepository.review(
       id,
       reviewer,
@@ -285,22 +285,15 @@ export async function approveTransfer(
       session,
     );
     if (!tx) return null;
+    sourceAccountOf(tx);
 
-    const credited = await accountRepository.credit(
-      tx.toAccount,
-      tx.amount,
-      session,
-      {
-        requireActive: true,
-      },
+    // A refused credit rolls back the status change too: the admin can unfreeze
+    // the recipient, or reject the transfer instead.
+    assertCredited(
+      await accountRepository.credit(tx.toAccount, tx.amount, session),
+      ErrorKeys.transactions.accountNotActive,
     );
-    if (!credited) {
-      // Rolls back the status change too. The admin should reject it instead.
-      throw new BadRequestError(
-        "Recipient account is not active",
-        ErrorKeys.transactions.accountNotActive,
-      );
-    }
+    await releaseHolds(tx, session);
     await auditService.record(
       actor,
       AuditAction.TRANSFER_APPROVED,
@@ -314,7 +307,7 @@ export async function approveTransfer(
   return result ?? explainReviewFailure(id, actor.id);
 }
 
-/** Rejecting returns the reserved money to the sender. */
+/** Rejecting returns the held money to the sender. */
 export async function rejectTransfer(
   actor: UserContext,
   id: string,
@@ -330,13 +323,17 @@ export async function rejectTransfer(
       reason,
     );
     if (!tx) return null;
-    if (!tx.fromAccount)
-      throw new Error(`Pending transaction ${id} has no source account`);
 
-    // Refund regardless of the sender account's status (it may have been frozen meanwhile).
-    await accountRepository.credit(tx.fromAccount, tx.amount, session, {
-      requireActive: false,
-    });
+    // Frozen accounts take the refund. Closed ones cannot occur: an account
+    // with a transfer in flight cannot be closed. If the refund is refused
+    // anyway, the rejection rolls back and the money stays held, never lost.
+    assertCredited(
+      await accountRepository.credit(sourceAccountOf(tx), tx.amount, session, {
+        allowFrozen: true,
+      }),
+      ErrorKeys.transactions.accountNotActive,
+    );
+    await releaseHolds(tx, session);
     await auditService.record(
       actor,
       AuditAction.TRANSFER_REJECTED,
