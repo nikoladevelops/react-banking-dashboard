@@ -1,3 +1,6 @@
+// First import, before anything that reads the environment while loading
+// (the logger does): fills process.env from server/.env.
+import "dotenv/config";
 import { Types } from "mongoose";
 import { AccountType } from "../enums/account.enum.js";
 import { Currency } from "../enums/currency.enum.js";
