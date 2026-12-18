@@ -1,9 +1,6 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,100..900;1,100..900&display=swap");
-
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Optional custom styles below */
 body {
   margin: 0;
 }
@@ -25,12 +22,13 @@ body {
 }
 
 @theme {
-  --font-noto-seriff: "Noto Serif", system-ui, sans-serif;
+  /* Self-hosted: see the @fontsource import in main.tsx. */
+  --font-body: "Noto Serif Variable", Georgia, serif;
   --color-custom-dark: #0c0e36;
 }
 
 @layer base {
   body {
-    font-family: var(--font-noto-seriff);
+    font-family: var(--font-body);
   }
 }
