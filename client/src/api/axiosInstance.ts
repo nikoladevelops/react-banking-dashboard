@@ -74,9 +74,21 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   config._retried = true;
   try {
     await refreshSession();
-  } catch {
-    onSessionExpired?.("toasts.sessionExpired");
-    throw error;
+  } catch (refreshError) {
+    // Network or server trouble says nothing about the session: keep it.
+    if ((refreshError as AxiosError).response?.status !== 401) throw error;
+    // Another tab may have refreshed a moment earlier with the same cookie:
+    // ours then presented the token that one had just replaced, and lost.
+    // The browser already holds the new cookies, so try the request again
+    // before deciding that the session is over.
+    try {
+      return await api(config);
+    } catch (retryError) {
+      if ((retryError as AxiosError).response?.status === 401) {
+        onSessionExpired?.("toasts.sessionExpired");
+      }
+      throw retryError;
+    }
   }
   return api(config);
 });
