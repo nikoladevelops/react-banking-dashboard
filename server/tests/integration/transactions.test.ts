@@ -368,6 +368,36 @@ describe("large transfers need approval (four-eyes)", () => {
     expect(res.body.errorCode).toBe(ErrorKeys.transactions.cannotReviewOwn);
   });
 
+  it("does not let an admin review a transfer into their own account", async () => {
+    const { agent: admin } = await signInAdmin(app);
+    const own = await openAccount(admin);
+    const customer = await signUp(app);
+    const from = await openAccount(customer.agent);
+    await fund(from.id, 20_000_00);
+    const tx = (
+      await send(customer.agent, {
+        fromAccountNumber: from.accountNumber,
+        toAccountNumber: own.accountNumber,
+        amount: 12_000,
+      })
+    ).body.data;
+
+    for (const res of [
+      await admin.post(`/api/admin/transactions/${tx.id}/approve`),
+      await admin
+        .post(`/api/admin/transactions/${tx.id}/reject`)
+        .send({ reason: "Mine" }),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(res.body.errorCode).toBe(ErrorKeys.transactions.cannotReviewOwn);
+    }
+    // Another admin can.
+    const { agent: colleague } = await signInAdmin(app);
+    await colleague
+      .post(`/api/admin/transactions/${tx.id}/approve`)
+      .expect(200);
+  });
+
   it("blocks closing an account with a transfer in flight", async () => {
     const { bob, to } = await pendingTransfer();
     const res = await bob.agent.delete(`/api/accounts/${to.id}`);

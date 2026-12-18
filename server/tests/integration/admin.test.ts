@@ -60,6 +60,26 @@ describe("cash deposits", () => {
   });
 });
 
+describe("segregation of duties", () => {
+  it("an admin cannot book cash into their own account", async () => {
+    const { agent: admin } = await signInAdmin(app);
+    const own = await openAccount(admin);
+    const res = await admin
+      .post(`/api/admin/accounts/${own.id}/deposit`)
+      .send({ amount: 1_000_000 });
+    expect(res.status).toBe(403);
+    expect(res.body.errorCode).toBe(ErrorKeys.accounts.cannotDepositToOwn);
+    expect((await Account.findById(own.id).lean())?.balance).toBe(0);
+
+    // A colleague can.
+    const { agent: colleague } = await signInAdmin(app);
+    await colleague
+      .post(`/api/admin/accounts/${own.id}/deposit`)
+      .send({ amount: 100 })
+      .expect(201);
+  });
+});
+
 describe("freezing accounts", () => {
   it("freezes and unfreezes, but cannot reopen a closed account", async () => {
     const { admin, customer, account } = await setup();

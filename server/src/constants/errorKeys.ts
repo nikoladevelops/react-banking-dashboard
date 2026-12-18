@@ -57,6 +57,7 @@ export const ErrorKeys = {
     alreadyClosed: "accounts.alreadyClosed",
     limitReached: "accounts.limitReached",
     balanceLimitReached: "accounts.balanceLimitReached",
+    cannotDepositToOwn: "accounts.cannotDepositToOwn",
   },
   transactions: {
     notFound: "transactions.notFound",

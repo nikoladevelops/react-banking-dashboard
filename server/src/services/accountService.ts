@@ -293,6 +293,13 @@ export async function depositCash(
           ErrorKeys.accounts.notFound,
         );
       }
+      // Segregation of duties: nobody books cash into their own account.
+      if (account.owner.equals(actor.id)) {
+        throw new ForbiddenError(
+          "You cannot book a deposit into your own account",
+          ErrorKeys.accounts.cannotDepositToOwn,
+        );
+      }
 
       assertCredited(
         await accountRepository.credit(account._id, input.amountCents, session),
