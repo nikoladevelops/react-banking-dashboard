@@ -1,3 +1,6 @@
+// First import, before anything that reads the environment while loading
+// (the logger does): fills process.env from server/.env.
+import "dotenv/config";
 import { reconcile } from "../services/ledgerService.js";
 import { formatCents } from "../utils/money.js";
 import { runScript } from "./runScript.js";

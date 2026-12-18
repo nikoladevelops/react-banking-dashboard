@@ -1,3 +1,6 @@
+// First import, before anything that reads the environment while loading
+// (the logger does): fills process.env from server/.env.
+import "dotenv/config";
 import { runScript } from "./runScript.js";
 import { seedAdmin, seedAdminConfigFromEnv } from "./seed.js";
 

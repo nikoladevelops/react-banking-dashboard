@@ -1,3 +1,6 @@
+// First import, before anything that reads the environment while loading
+// (the logger does): fills process.env from server/.env.
+import "dotenv/config";
 import mongoose, { Types } from "mongoose";
 import {
   TransactionStatus,

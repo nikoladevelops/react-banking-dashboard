@@ -1,7 +1,10 @@
-import "dotenv/config";
 import { EnvValidationError, env } from "../config/env.js";
 
-/** Validates env, connects to MongoDB, runs `task`, then disconnects. */
+/**
+ * Validates env, connects to MongoDB, runs `task`, then disconnects.
+ * Each script must `import "dotenv/config"` as its very first import: loading
+ * it here would be too late, after other modules have read the environment.
+ */
 export async function runScript(
   name: string,
   task: () => Promise<number | void>,
