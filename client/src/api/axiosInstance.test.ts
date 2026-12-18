@@ -72,6 +72,44 @@ describe("silent session refresh", () => {
     expect(onExpired).toHaveBeenCalledExactlyOnceWith("toasts.sessionExpired");
   });
 
+  it("keeps the session when another tab refreshed it a moment earlier", async () => {
+    const onExpired = vi.fn();
+    setSessionExpiredHandler(onExpired);
+    let cookies = "expired";
+    server.use(
+      http.get(`${API}/accounts`, () =>
+        cookies === "fresh" ? ok(["account"]) : fail(401, "auth.tokenExpired"),
+      ),
+      http.post(`${API}/auth/refresh`, () => {
+        // The other tab's refresh won: its new cookies are in the browser now,
+        // and the token this tab presented was just rotated.
+        cookies = "fresh";
+        return fail(401, "auth.refreshTokenInvalid");
+      }),
+    );
+
+    const res = await api.get("/accounts");
+
+    expect(res.data.data).toEqual(["account"]);
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
+  it("keeps the session when the refresh fails for a server reason", async () => {
+    const onExpired = vi.fn();
+    setSessionExpiredHandler(onExpired);
+    server.use(
+      http.get(`${API}/accounts`, () => fail(401, "auth.tokenExpired")),
+      http.post(`${API}/auth/refresh`, () =>
+        fail(503, "server.databaseUnavailable"),
+      ),
+    );
+
+    await expect(api.get("/accounts")).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
   it("ends the session when an admin blocked the account meanwhile", async () => {
     const onExpired = vi.fn();
     setSessionExpiredHandler(onExpired);
