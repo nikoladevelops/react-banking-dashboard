@@ -3,7 +3,7 @@
  * double-click, retry, open and close accounts, while admins book deposits
  * (double-clicking too), approve and reject large transfers against each
  * other, freeze accounts, block users, delete applicants and run the ledger
- * check — all at the same time, against the real API and a real replica set.
+ * check, all at the same time, against the real API and a real replica set.
  *
  * Every response is recorded, and the run is graded three ways:
  *
