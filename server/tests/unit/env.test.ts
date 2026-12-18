@@ -52,6 +52,29 @@ describe("parseEnv", () => {
     ).toThrow(EnvValidationError);
   });
 
+  it("refuses a weak password hashing cost in production only", () => {
+    expect(() => parseEnv({ ...valid, BCRYPT_ROUNDS: "4" })).toThrow(
+      "BCRYPT_ROUNDS must be at least 10 in production",
+    );
+    expect(
+      parseEnv({ ...valid, NODE_ENV: "test", BCRYPT_ROUNDS: "4" })
+        .BCRYPT_ROUNDS,
+    ).toBe(4);
+  });
+
+  it("requires FRONTEND_URL to list bare origins, as browsers send them", () => {
+    for (const bad of [
+      "http://localhost:5173/",
+      "https://bank.example/app",
+      "bank.example",
+      ",",
+    ]) {
+      expect(() => parseEnv({ ...valid, FRONTEND_URL: bad })).toThrow(
+        "FRONTEND_URL must list origins",
+      );
+    }
+  });
+
   it("rejects a non-numeric port", () => {
     expect(() => parseEnv({ ...valid, PORT: "abc" })).toThrow(
       EnvValidationError,

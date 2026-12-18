@@ -36,7 +36,8 @@ services:
       NODE_ENV: production
       PORT: 5900
       MONGO_URI: mongodb://mongo:27017/kestrel_bank?replicaSet=rs0&directConnection=true
-      FRONTEND_URL: http://localhost:8080
+      # The address you open the app at (comma separated for several).
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
       # Plain HTTP on localhost. Behind HTTPS in a real deployment: remove this.
       COOKIE_SECURE: "false"
       # nginx sits in front: trust one proxy hop for client IPs (rate limits).

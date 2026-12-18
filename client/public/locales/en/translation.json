@@ -203,6 +203,7 @@
       "refreshTokenInvalid": "Your session has ended. Please log in again.",
       "refreshTokenReused": "For your safety, all sessions were signed out. Please log in again.",
       "accountLocked": "Too many failed attempts. The account is locked for 15 minutes.",
+      "untrustedOrigin": "This request came from a page that is not part of Kestrel Bank, so it was blocked.",
       "tooManyAttempts": "Too many attempts from your network. Please wait a few minutes.",
       "currentPasswordIncorrect": "Current password is incorrect",
       "newPasswordSameAsOld": "The new password must be different from the current one",
