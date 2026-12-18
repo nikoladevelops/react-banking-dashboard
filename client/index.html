@@ -10,40 +10,9 @@
     <meta name="theme-color" content="#2563eb" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Kestrel Bank</title>
-    <script>
-      (function () {
-        const darkBg = "#0c0e36"; // --color-custom-dark
-        const lightBg = "#f3f4f6"; // bg-gray-100
-
-        function applyDarkMode(isDark) {
-          const html = document.documentElement;
-          if (isDark) {
-            html.classList.add("dark");
-            html.style.backgroundColor = darkBg;
-          } else {
-            html.classList.remove("dark");
-            html.style.backgroundColor = lightBg;
-          }
-        }
-
-        // Read saved preference or system preference
-        let isDark;
-        try {
-          const saved = localStorage.getItem("darkMode");
-          const prefersDark = window.matchMedia(
-            "(prefers-color-scheme: dark)",
-          ).matches;
-          isDark = saved === "true" || (saved === null && prefersDark);
-        } catch (e) {
-          isDark = false;
-        }
-
-        applyDarkMode(isDark);
-
-        // Expose the function globally for reuse
-        window.__applyDarkMode = applyDarkMode;
-      })();
-    </script>
+    <!-- Applies the saved theme before the first paint (no light flash in dark
+         mode). A file, not inline code, so the CSP can forbid inline scripts. -->
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
