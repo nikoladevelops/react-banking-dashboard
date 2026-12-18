@@ -9,6 +9,7 @@ export function toAccountResponse(account: IAccount): AccountResponseDTO {
     type: account.type,
     currency: account.currency,
     balance: account.balance,
+    pendingTransfers: account.pendingTransfers ?? 0,
     status: account.status,
     owner: account.owner.toString(),
     ...(account.closedAt ? { closedAt: account.closedAt } : {}),

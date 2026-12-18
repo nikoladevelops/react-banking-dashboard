@@ -5,7 +5,7 @@ import { ErrorKeys } from "../../src/constants/errorKeys.js";
 vi.mock("../../src/repositories/userRepository.js", () => ({
   default: {
     findByUsernameWithPassword: vi.fn(),
-    recordFailedLogin: vi.fn(),
+    reserveLoginAttempt: vi.fn(),
     clearLoginFailures: vi.fn(),
   },
 }));
@@ -47,7 +47,10 @@ async function loginError(username: string, password: string) {
 
 describe("authService.login", () => {
   beforeEach(() => {
-    repo.recordFailedLogin.mockResolvedValue({ locked: false });
+    // The real query refuses locked accounts and exhausted attempts.
+    repo.reserveLoginAttempt.mockResolvedValue({
+      failedLoginAttempts: 1,
+    } as never);
   });
 
   it("gives the same answer for an unknown user and a wrong password", async () => {
@@ -67,13 +70,17 @@ describe("authService.login", () => {
     });
   });
 
-  it("counts failed attempts and reports the lock when the limit is hit", async () => {
+  it("reports the lock when the last allowed attempt fails", async () => {
     const user = fakeUser();
     repo.findByUsernameWithPassword.mockResolvedValue(user as never);
-    repo.recordFailedLogin.mockResolvedValueOnce({ locked: true });
+    // The claim of the last attempt locked the account in the same update.
+    repo.reserveLoginAttempt.mockResolvedValueOnce({
+      failedLoginAttempts: 5,
+      lockUntil: new Date(Date.now() + 15 * 60 * 1000),
+    } as never);
 
     const err = await loginError("ivan", "wrong!pass1");
-    expect(repo.recordFailedLogin).toHaveBeenCalledWith(
+    expect(repo.reserveLoginAttempt).toHaveBeenCalledWith(
       user._id,
       5,
       15 * 60 * 1000,
@@ -85,8 +92,9 @@ describe("authService.login", () => {
   });
 
   it("refuses a locked account even with the right password, without checking it", async () => {
-    const user = fakeUser({ lockUntil: new Date(Date.now() + 60_000) });
+    const user = fakeUser();
     repo.findByUsernameWithPassword.mockResolvedValue(user as never);
+    repo.reserveLoginAttempt.mockResolvedValueOnce(null as never);
 
     const err = await loginError("ivan", "right!pass1");
     expect(err.errorKey).toBe(ErrorKeys.auth.accountLocked);
@@ -124,13 +132,5 @@ describe("authService.login", () => {
     expect(tokenService.issueTokens).toHaveBeenCalledWith(user._id, {
       ip: "1.2.3.4",
     });
-  });
-
-  it("lets an expired lock pass", async () => {
-    const user = fakeUser({ lockUntil: new Date(Date.now() - 1000) });
-    repo.findByUsernameWithPassword.mockResolvedValue(user as never);
-    await expect(
-      login({ username: "ivan", password: "right!pass1" }, {}),
-    ).resolves.toBeDefined();
   });
 });

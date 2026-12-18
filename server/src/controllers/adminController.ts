@@ -13,7 +13,12 @@ import * as userService from "../services/userService.js";
 import { successResponse } from "../utils/response.js";
 import type { DepositInput } from "../validation/account.schemas.js";
 import type { Pagination } from "../validation/common.js";
-import { withValidatedQuery, type ValidatedRequest } from "./http.js";
+import {
+  idempotencyKeyOf,
+  sendMoneyMovement,
+  withValidatedQuery,
+  type ValidatedRequest,
+} from "./http.js";
 
 type IdParams = { id: string };
 
@@ -85,12 +90,13 @@ export const depositCash = async (
   req: ValidatedRequest<IdParams, DepositInput>,
   res: Response,
 ) => {
-  const tx = await accountService.depositCash(
+  const result = await accountService.depositCash(
     currentUser(req),
     req.params.id,
     req.body,
+    idempotencyKeyOf(req),
   );
-  res.status(201).json(successResponse(toAdminTransactionResponse(tx)));
+  sendMoneyMovement(res, result, toAdminTransactionResponse);
 };
 
 export const getAuditLog = withValidatedQuery<Pagination>(async (req, res) => {

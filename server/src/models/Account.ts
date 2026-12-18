@@ -1,6 +1,7 @@
 import mongoose, { Schema, type Types } from "mongoose";
 import { AccountType, AccountStatus } from "../enums/account.enum.js";
 import { Currency } from "../enums/currency.enum.js";
+import { MAX_BALANCE_CENTS } from "../utils/money.js";
 
 export interface IAccount {
   _id: Types.ObjectId;
@@ -11,9 +12,16 @@ export interface IAccount {
   currency: Currency;
   /**
    * Cached balance in cents. The source of truth is the transaction history:
-   * see ledgerService.reconcile(), which proves the two agree.
+   * see ledgerService.reconcile(), which proves the two agree. The database
+   * itself refuses negative or fractional values (see config/dbGuards.ts).
    */
   balance: number;
+  /**
+   * Transfers waiting for approval that involve this account, either way.
+   * Kept in the same transaction as the transfer, so closing the account (which
+   * requires zero) conflicts with a transfer that is being created.
+   */
+  pendingTransfers: number;
   status: AccountStatus;
   owner: Types.ObjectId;
   closedAt?: Date;
@@ -37,11 +45,13 @@ const accountSchema = new Schema<IAccount>(
       required: true,
       default: 0,
       min: 0,
+      max: MAX_BALANCE_CENTS,
       validate: {
         validator: Number.isSafeInteger,
         message: "Balance must be a whole number of cents",
       },
     },
+    pendingTransfers: { type: Number, required: true, default: 0, min: 0 },
     status: {
       type: String,
       enum: Object.values(AccountStatus),

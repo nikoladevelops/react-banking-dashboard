@@ -6,6 +6,12 @@
 /** 100,000,000.00 in any currency: far above any real transfer in this app. */
 export const MAX_AMOUNT_CENTS = 10_000_000_000;
 
+/**
+ * 1,000,000,000,000.00: no account may hold more. Far below 2^53 cents, so
+ * balance arithmetic (in JavaScript and in MongoDB doubles) is always exact.
+ */
+export const MAX_BALANCE_CENTS = 100_000_000_000_000;
+
 const DECIMAL_STRING = /^\d{1,15}(\.\d{1,2})?$/;
 
 /**

@@ -1,6 +1,9 @@
 import { Types, type ClientSession, type QueryFilter } from "mongoose";
 import Transaction, { type ITransaction } from "../models/Transaction.js";
-import { TransactionStatus } from "../enums/transaction.enum.js";
+import {
+  TransactionStatus,
+  TransactionType,
+} from "../enums/transaction.enum.js";
 import type { Pagination } from "../validation/common.js";
 
 type Id = string | Types.ObjectId;
@@ -8,6 +11,31 @@ export type NewTransaction = Omit<
   ITransaction,
   "_id" | "createdAt" | "updatedAt"
 >;
+
+interface SideTotals {
+  _id: Types.ObjectId;
+  amount: number;
+  pending: number;
+  currencies: string[];
+}
+
+export interface LedgerEntry {
+  account: Types.ObjectId;
+  /** Completed money in. */
+  credits: number;
+  /** Money out: completed, or held while waiting for approval. */
+  debits: number;
+  /** Transfers waiting for approval, in either direction. */
+  pending: number;
+  currencies: string[];
+}
+
+export interface CurrencyTotals {
+  currency: string;
+  deposited: number;
+  held: number;
+  transactions: number;
+}
 
 class TransactionRepository {
   async create(
@@ -31,11 +59,11 @@ class TransactionRepository {
   async findByIdempotencyKey(
     executedBy: Id,
     idempotencyKey: string,
+    session?: ClientSession,
   ): Promise<ITransaction | null> {
-    return Transaction.findOne({
-      executedBy,
-      idempotencyKey,
-    }).lean<ITransaction>();
+    return Transaction.findOne({ executedBy, idempotencyKey })
+      .session(session ?? null)
+      .lean<ITransaction>();
   }
 
   /** Everything the user sent or received, optionally for one account only. */
@@ -126,74 +154,121 @@ class TransactionRepository {
   }
 
   /**
-   * Per-account totals from the transaction history, used to prove that the
-   * cached balances are correct.
+   * What the history says about every account it mentions: completed money
+   * in, money out (completed or held for approval), the number of transfers
+   * waiting for approval, and the currencies used. Run inside a snapshot.
    */
-  async ledgerTotals(): Promise<
-    { account: Types.ObjectId; credits: number; debits: number }[]
-  > {
-    return Transaction.aggregate<{
-      account: Types.ObjectId;
-      credits: number;
-      debits: number;
-    }>([
-      {
-        $facet: {
-          credits: [
-            { $match: { status: TransactionStatus.COMPLETED } },
-            { $group: { _id: "$toAccount", amount: { $sum: "$amount" } } },
-          ],
-          debits: [
-            {
-              $match: {
-                fromAccount: { $exists: true },
-                status: {
-                  $in: [TransactionStatus.COMPLETED, TransactionStatus.PENDING],
-                },
+  async ledgerByAccount(session: ClientSession): Promise<LedgerEntry[]> {
+    const completed = { $eq: ["$status", TransactionStatus.COMPLETED] };
+    const pending = { $eq: ["$status", TransactionStatus.PENDING] };
+
+    const [incoming, outgoing] = [
+      await Transaction.aggregate<SideTotals>([
+        {
+          $group: {
+            _id: "$toAccount",
+            amount: { $sum: { $cond: [completed, "$amount", 0] } },
+            pending: { $sum: { $cond: [pending, 1, 0] } },
+            currencies: { $addToSet: "$currency" },
+          },
+        },
+      ]).session(session),
+      // Sequential: operations on one session must not run in parallel.
+      await Transaction.aggregate<SideTotals>([
+        { $match: { fromAccount: { $exists: true } } },
+        {
+          $group: {
+            _id: "$fromAccount",
+            amount: {
+              $sum: {
+                $cond: [{ $or: [completed, pending] }, "$amount", 0],
               },
             },
-            { $group: { _id: "$fromAccount", amount: { $sum: "$amount" } } },
-          ],
+            pending: { $sum: { $cond: [pending, 1, 0] } },
+            currencies: { $addToSet: "$currency" },
+          },
+        },
+      ]).session(session),
+    ];
+
+    const entries = new Map<string, LedgerEntry>();
+    const entryFor = (id: Types.ObjectId) => {
+      const key = id.toString();
+      let entry = entries.get(key);
+      if (!entry) {
+        entry = {
+          account: id,
+          credits: 0,
+          debits: 0,
+          pending: 0,
+          currencies: [],
+        };
+        entries.set(key, entry);
+      }
+      return entry;
+    };
+    for (const side of incoming) {
+      const entry = entryFor(side._id);
+      entry.credits += side.amount;
+      entry.pending += side.pending;
+      entry.currencies = [
+        ...new Set([...entry.currencies, ...side.currencies]),
+      ];
+    }
+    for (const side of outgoing) {
+      const entry = entryFor(side._id);
+      entry.debits += side.amount;
+      entry.pending += side.pending;
+      entry.currencies = [
+        ...new Set([...entry.currencies, ...side.currencies]),
+      ];
+    }
+    return [...entries.values()];
+  }
+
+  /** Cash that entered the bank and money held for approval, per currency. */
+  async totalsByCurrency(session: ClientSession): Promise<CurrencyTotals[]> {
+    return Transaction.aggregate<CurrencyTotals>([
+      {
+        $group: {
+          _id: "$currency",
+          deposited: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$type", TransactionType.DEPOSIT] },
+                    { $eq: ["$status", TransactionStatus.COMPLETED] },
+                  ],
+                },
+                "$amount",
+                0,
+              ],
+            },
+          },
+          held: {
+            $sum: {
+              $cond: [
+                { $eq: ["$status", TransactionStatus.PENDING] },
+                "$amount",
+                0,
+              ],
+            },
+          },
+          transactions: { $sum: 1 },
         },
       },
       {
         $project: {
-          entries: {
-            $concatArrays: [
-              {
-                $map: {
-                  input: "$credits",
-                  in: {
-                    account: "$$this._id",
-                    credits: "$$this.amount",
-                    debits: 0,
-                  },
-                },
-              },
-              {
-                $map: {
-                  input: "$debits",
-                  in: {
-                    account: "$$this._id",
-                    credits: 0,
-                    debits: "$$this.amount",
-                  },
-                },
-              },
-            ],
-          },
+          _id: 0,
+          currency: "$_id",
+          deposited: 1,
+          held: 1,
+          transactions: 1,
         },
       },
-      { $unwind: "$entries" },
-      {
-        $group: {
-          _id: "$entries.account",
-          credits: { $sum: "$entries.credits" },
-          debits: { $sum: "$entries.debits" },
-        },
-      },
-      { $project: { _id: 0, account: "$_id", credits: 1, debits: 1 } },
-    ]);
+      { $sort: { currency: 1 } },
+    ]).session(session);
   }
 }
 

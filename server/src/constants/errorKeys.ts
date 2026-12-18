@@ -56,6 +56,7 @@ export const ErrorKeys = {
     notActive: "accounts.notActive",
     alreadyClosed: "accounts.alreadyClosed",
     limitReached: "accounts.limitReached",
+    balanceLimitReached: "accounts.balanceLimitReached",
   },
   transactions: {
     notFound: "transactions.notFound",
@@ -92,6 +93,9 @@ export const ErrorKeys = {
     internalServerError: "server.internalServerError",
     routeNotFound: "server.routeNotFound",
     tooManyRequests: "server.tooManyRequests",
+    /** Too many simultaneous operations on the same accounts: safe to retry. */
+    busy: "server.busy",
+    databaseUnavailable: "server.databaseUnavailable",
   },
 } as const;
 

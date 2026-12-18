@@ -40,8 +40,13 @@ export interface UserFilters {
 }
 
 class UserRepository {
-  async findById(id: string | Types.ObjectId): Promise<IUser | null> {
-    return User.findById(id).lean<IUser>();
+  async findById(
+    id: string | Types.ObjectId,
+    session?: ClientSession,
+  ): Promise<IUser | null> {
+    return User.findById(id)
+      .session(session ?? null)
+      .lean<IUser>();
   }
 
   async findByIdWithPassword(id: string | Types.ObjectId) {
@@ -92,12 +97,16 @@ class UserRepository {
     return { items, total };
   }
 
-  async create(data: NewUser): Promise<IUser> {
-    const user = await new User(data).save();
+  async create(data: NewUser, session?: ClientSession): Promise<IUser> {
+    const user = await new User(data).save({ session: session ?? null });
     return user.toObject();
   }
 
-  async update(id: string, data: UserUpdate): Promise<IUser | null> {
+  async update(
+    id: string,
+    data: UserUpdate,
+    session?: ClientSession,
+  ): Promise<IUser | null> {
     const $set: Record<string, unknown> = {};
     const $unset: Record<string, 1> = {};
     for (const [key, value] of Object.entries(data)) {
@@ -107,12 +116,31 @@ class UserRepository {
     return User.findByIdAndUpdate(
       id,
       { $set, ...(Object.keys($unset).length ? { $unset } : {}) },
-      { returnDocument: "after", runValidators: true },
+      {
+        returnDocument: "after",
+        runValidators: true,
+        session: session ?? null,
+      },
     ).lean<IUser>();
   }
 
-  async delete(id: string): Promise<IUser | null> {
-    return User.findByIdAndDelete(id).lean<IUser>();
+  async delete(id: string, session: ClientSession): Promise<IUser | null> {
+    return User.findByIdAndDelete(id, { session }).lean<IUser>();
+  }
+
+  /**
+   * Writes to the user document inside an account-opening transaction (see
+   * IUser.accountsRevision). Null if the user no longer exists.
+   */
+  async lockForAccountChange(
+    id: string | Types.ObjectId,
+    session: ClientSession,
+  ): Promise<IUser | null> {
+    return User.findByIdAndUpdate(
+      id,
+      { $inc: { accountsRevision: 1 } },
+      { returnDocument: "after", session },
+    ).lean<IUser>();
   }
 
   /** Atomic: returns null if the user was already in the requested state. */
@@ -128,30 +156,73 @@ class UserRepository {
     ).lean<IUser>();
   }
 
-  async recordFailedLogin(
+  /**
+   * Claims one password check, atomically; null while the account is locked.
+   *
+   * The claim that uses up the last allowed attempt locks the account in the
+   * same update, before its password is even checked (a right password then
+   * unlocks it), and the first claim after a lock expires counts from zero
+   * again. One write and no follow-up: a crash or a failed request at any
+   * moment cannot leave "attempts used up, but never locked", which no lock
+   * expiry would ever clear.
+   */
+  async reserveLoginAttempt(
     id: Types.ObjectId,
     maxAttempts: number,
     lockoutMs: number,
-  ): Promise<{ locked: boolean }> {
-    const user = await User.findByIdAndUpdate(
-      id,
-      { $inc: { failedLoginAttempts: 1 } },
-      { returnDocument: "after" },
-    ).lean<IUser>();
-
-    if (user && user.failedLoginAttempts >= maxAttempts) {
-      await User.updateOne(
-        { _id: id },
+  ): Promise<IUser | null> {
+    const now = new Date();
+    const lockExpired = {
+      $and: [
+        { $eq: [{ $type: "$lockUntil" }, "date"] },
+        { $lte: ["$lockUntil", now] },
+      ],
+    };
+    return User.findOneAndUpdate(
+      { _id: id, $or: [{ lockUntil: null }, { lockUntil: { $lte: now } }] },
+      [
         {
           $set: {
-            lockUntil: new Date(Date.now() + lockoutMs),
-            failedLoginAttempts: 0,
+            failedLoginAttempts: {
+              $add: [
+                {
+                  $cond: [
+                    lockExpired,
+                    0,
+                    { $ifNull: ["$failedLoginAttempts", 0] },
+                  ],
+                },
+                1,
+              ],
+            },
           },
         },
-      );
-      return { locked: true };
-    }
-    return { locked: false };
+        {
+          $set: {
+            lockUntil: {
+              $cond: [
+                { $gte: ["$failedLoginAttempts", maxAttempts] },
+                new Date(now.getTime() + lockoutMs),
+                "$$REMOVE",
+              ],
+            },
+          },
+        },
+      ],
+      { returnDocument: "after", updatePipeline: true },
+    ).lean<IUser>();
+  }
+
+  async setPassword(
+    id: Types.ObjectId,
+    passwordHash: string,
+    session: ClientSession,
+  ): Promise<void> {
+    await User.updateOne(
+      { _id: id },
+      { $set: { password: passwordHash, passwordChangedAt: new Date() } },
+      { session },
+    );
   }
 
   async clearLoginFailures(id: Types.ObjectId): Promise<void> {

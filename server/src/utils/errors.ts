@@ -58,3 +58,10 @@ export class TooManyRequestsError extends AppError {
     super(message, 429, errorKey);
   }
 }
+
+/** Temporary: the request changed nothing and can be retried as is. */
+export class ServiceUnavailableError extends AppError {
+  constructor(message: string, errorKey: ErrorKey) {
+    super(message, 503, errorKey);
+  }
+}
