@@ -20,7 +20,13 @@ export async function send<T>(
   method: "post" | "patch" | "delete",
   url: string,
   body?: unknown,
+  headers?: Record<string, string>,
 ): Promise<T> {
-  const res = await api.request<ApiResponse<T>>({ method, url, data: body });
+  const res = await api.request<ApiResponse<T>>({
+    method,
+    url,
+    data: body,
+    ...(headers ? { headers } : {}),
+  });
   return res.data.data as T;
 }

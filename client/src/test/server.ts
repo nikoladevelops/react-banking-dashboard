@@ -43,6 +43,7 @@ export function makeAccount(overrides: Partial<Account> = {}): Account {
     type: "current",
     currency: "EUR",
     balance: 125_050,
+    pendingTransfers: 0,
     status: "active",
     owner: "u1",
     createdAt: "2026-01-10T10:00:00.000Z",

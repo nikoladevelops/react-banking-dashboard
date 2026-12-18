@@ -58,6 +58,8 @@ export interface Account {
   currency: Currency;
   /** In cents. */
   balance: number;
+  /** Transfers waiting for approval, in or out. The account cannot close meanwhile. */
+  pendingTransfers: number;
   status: AccountStatus;
   owner: string;
   closedAt?: string;
@@ -109,8 +111,36 @@ export interface AuditEntry {
   createdAt: string;
 }
 
+export type LedgerProblem =
+  | {
+      kind: "negativeBalance" | "closedAccountHoldsMoney";
+      accountNumber: string;
+      currency: Currency;
+      balance: number;
+    }
+  | {
+      kind: "closedAccountHasPendingTransfer";
+      accountNumber: string;
+      pending: number;
+    }
+  | {
+      kind: "pendingCountMismatch";
+      accountNumber: string;
+      recorded: number;
+      actual: number;
+    }
+  | {
+      kind: "currencyMismatch";
+      accountNumber: string;
+      accountCurrency: Currency;
+      transactionCurrencies: Currency[];
+    }
+  | { kind: "unknownAccount"; accountId: string };
+
 export interface ReconciliationReport {
+  ok: boolean;
   checkedAccounts: number;
+  checkedTransactions: number;
   mismatches: {
     accountId: string;
     accountNumber: string;
@@ -118,6 +148,15 @@ export interface ReconciliationReport {
     balance: number;
     expected: number;
     difference: number;
+  }[];
+  problems: LedgerProblem[];
+  /** Cash deposited = in accounts + held for approval, per currency. */
+  currencies: {
+    currency: Currency;
+    deposited: number;
+    inAccounts: number;
+    held: number;
+    balanced: boolean;
   }[];
   checkedAt: string;
 }

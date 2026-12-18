@@ -83,11 +83,24 @@ export const useSetAccountStatus = () =>
       send<Account>("patch", `/admin/accounts/${id}/status`, { status }),
   );
 
+/** The key makes a double click or a retry book the deposit only once. */
 export const useDepositCash = () =>
   useAdminMutation(
-    ({ id, amount, title }: { id: string; amount: string; title: string }) =>
-      send<Transaction>("post", `/admin/accounts/${id}/deposit`, {
-        amount,
-        title,
-      }),
+    ({
+      id,
+      amount,
+      title,
+      idempotencyKey,
+    }: {
+      id: string;
+      amount: string;
+      title: string;
+      idempotencyKey: string;
+    }) =>
+      send<Transaction>(
+        "post",
+        `/admin/accounts/${id}/deposit`,
+        { amount, title },
+        { "Idempotency-Key": idempotencyKey },
+      ),
   );

@@ -79,7 +79,8 @@
       "close": "Close",
       "empty": "You don't have any accounts yet. Open one to get started.",
       "frozenNotice": "This account is frozen. Contact support to unfreeze it.",
-      "copyIban": "Copy IBAN"
+      "copyIban": "Copy IBAN",
+      "pendingNotice": "Transfers waiting for approval: {{count}}. The account can be closed once they are reviewed."
     },
     "transactions": {
       "title": "Transactions",
@@ -230,7 +231,9 @@
       "hasPendingTransfers": "The account has transfers waiting for approval",
       "notActive": "The account is not active",
       "alreadyClosed": "The account is closed",
-      "limitReached": "You have reached the maximum number of open accounts"
+      "limitReached": "You have reached the maximum number of open accounts",
+      "balanceLimitReached": "The account cannot hold that much money",
+      "cannotDepositToOwn": "You cannot book a deposit into your own account"
     },
     "transactions": {
       "notFound": "Transaction not found",
@@ -250,7 +253,7 @@
       "idempotencyKeyInvalid": "Invalid request key",
       "idempotencyKeyReused": "This request was already used for a different transfer",
       "notPending": "This transfer is no longer waiting for approval",
-      "cannotReviewOwn": "You cannot review a transfer you made yourself",
+      "cannotReviewOwn": "You cannot review a transfer from or to your own accounts",
       "rejectionReasonInvalid": "Give a reason of 3-200 characters"
     },
     "validation": {
@@ -265,7 +268,9 @@
     "server": {
       "internalServerError": "Internal server error",
       "routeNotFound": "Not found",
-      "tooManyRequests": "Too many requests. Please slow down."
+      "tooManyRequests": "Too many requests. Please slow down.",
+      "busy": "The bank is very busy right now. Nothing was changed: please try again.",
+      "databaseUnavailable": "The bank is temporarily unavailable. Nothing was changed: please try again in a moment."
     },
     "unexpected": "Something went wrong. Please try again.",
     "network": "Cannot reach the server. Check your connection and try again."
@@ -615,10 +620,29 @@
     },
     "reconciliation": {
       "title": "Ledger check",
-      "description": "Recomputes every balance from the transaction history.",
+      "description": "Recomputes every balance from the transaction history, from one consistent snapshot, and checks that every cent is accounted for.",
       "ok": "All {{count}} balances match their history.",
       "mismatch": "{{count}} account(s) do not match their history!",
-      "run": "Run again"
+      "run": "Run again",
+      "problemsFound": "Other problems found: {{count}}",
+      "checked": "{{accounts}} accounts and {{transactions}} transactions checked.",
+      "totals": {
+        "caption": "Where the money is: cash deposited = in accounts + held for approval",
+        "currency": "Currency",
+        "deposited": "Cash deposited",
+        "inAccounts": "In accounts",
+        "held": "Held for approval",
+        "balanced": "Adds up",
+        "unbalanced": "Does not add up"
+      },
+      "problems": {
+        "negativeBalance": "{{account}} has a negative balance ({{amount}})",
+        "closedAccountHoldsMoney": "Closed account {{account}} still holds {{amount}}",
+        "closedAccountHasPendingTransfer": "Closed account {{account}} has transfers waiting for approval: {{count}}",
+        "pendingCountMismatch": "{{account}} counts {{recorded}} transfers waiting for approval, its history has {{actual}}",
+        "currencyMismatch": "{{account}} ({{currency}}) has transactions in {{others}}",
+        "unknownAccount": "The history mentions an account that does not exist ({{id}})"
+      }
     },
     "userInfo": {
       "back": "Back to admin dashboard",
