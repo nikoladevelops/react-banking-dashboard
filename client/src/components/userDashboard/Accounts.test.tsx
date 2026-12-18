@@ -131,4 +131,28 @@ describe("Accounts", () => {
     );
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
+
+  it("keeps an account with a transfer in flight open, and says why", async () => {
+    server.use(
+      http.get(`${API}/accounts`, () =>
+        page([
+          makeAccount({ name: "Emptied", balance: 0, pendingTransfers: 1 }),
+        ]),
+      ),
+    );
+    renderWithProviders(<Accounts />, { user: customer });
+
+    const card = (
+      await screen.findByRole("heading", { name: "Emptied" })
+    ).closest("li")!;
+    expect(
+      within(card).getByText(/Transfers waiting for approval: 1/),
+    ).toBeInTheDocument();
+    const close = within(card).getByRole("button", { name: "Close" });
+    expect(close).toBeDisabled();
+    expect(close).toHaveAttribute(
+      "title",
+      "The account has transfers waiting for approval",
+    );
+  });
 });

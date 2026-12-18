@@ -37,8 +37,20 @@ function adminApi(
     http.get(`${API}/admin/transactions/pending`, () => page(pending)),
     http.get(`${API}/admin/reconciliation`, () =>
       ok({
+        ok: true,
         checkedAccounts: 25,
+        checkedTransactions: 140,
         mismatches: [],
+        problems: [],
+        currencies: [
+          {
+            currency: "EUR",
+            deposited: 10_200_000,
+            inAccounts: 9_000_000,
+            held: 1_200_000,
+            balanced: true,
+          },
+        ],
         checkedAt: "2026-03-01T10:00:00.000Z",
       }),
     ),
@@ -65,11 +77,15 @@ describe("AdminDashboard", () => {
     adminApi();
     renderWithProviders(<AdminDashboard />, { user: admin });
 
-    expect(await screen.findByText("Holdings in EUR")).toBeInTheDocument();
-    expect(screen.getByText("€90,000.00")).toBeInTheDocument();
+    const holdings = await screen.findByText("Holdings in EUR");
+    expect(holdings.parentElement).toHaveTextContent("€90,000.00");
     expect(
       await screen.findByText("✓ All 25 balances match their history."),
     ).toBeInTheDocument();
+    // The proof behind it: cash in = in accounts + held for approval.
+    expect(screen.getByRole("row", { name: /EUR/ })).toHaveTextContent(
+      "€102,000.00€90,000.00€12,000.00",
+    );
     expect(await screen.findByText(/booked a deposit/)).toBeInTheDocument();
   });
 
@@ -103,7 +119,9 @@ describe("AdminDashboard", () => {
 
     await user.click(await screen.findByRole("button", { name: "Approve" }));
     expect(
-      await screen.findByText("You cannot review a transfer you made yourself"),
+      await screen.findByText(
+        "You cannot review a transfer from or to your own accounts",
+      ),
     ).toBeInTheDocument();
   });
 

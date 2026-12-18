@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useDepositCash } from "../../hooks/useAdminHooks";
 import { toast } from "../../toastStore";
 import type { Account } from "../../types/api";
 import { formatIban } from "../../utility/iban";
+import { newIdempotencyKey } from "../../utility/idempotency";
 import { centsToDecimal, parseAmount } from "../../utility/money";
 import { Field } from "../ui/Field";
 import { Modal } from "../ui/Modal";
@@ -25,6 +27,9 @@ export const DepositModal = ({
 }) => {
   const { t } = useTranslation();
   const deposit = useDepositCash();
+  // One key per opened form: resubmitting after an error or a timeout can
+  // never book the same cash twice.
+  const [idempotencyKey] = useState(newIdempotencyKey);
   const {
     register,
     handleSubmit,
@@ -44,6 +49,7 @@ export const DepositModal = ({
         id: account.id,
         amount: centsToDecimal(cents),
         title: data.title.trim(),
+        idempotencyKey,
       },
       {
         onSuccess: () => {

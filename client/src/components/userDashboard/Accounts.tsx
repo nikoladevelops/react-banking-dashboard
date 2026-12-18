@@ -24,6 +24,14 @@ type Dialog =
   | { kind: "close"; account: Account }
   | null;
 
+/** Why the owner cannot close this account yet (the API enforces the same rules). */
+function closeBlockedBy(account: Account): string | null {
+  if (account.balance !== 0) return "errors.accounts.cannotDeleteNonZero";
+  if (account.pendingTransfers > 0)
+    return "errors.accounts.hasPendingTransfers";
+  return null;
+}
+
 export const Accounts = () => {
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState(0);
@@ -106,6 +114,13 @@ export const Accounts = () => {
                   {t("dashboard.accounts.frozenNotice")}
                 </p>
               )}
+              {account.pendingTransfers > 0 && (
+                <p className="mt-2 text-xs text-amber-800 dark:text-amber-200">
+                  {t("dashboard.accounts.pendingNotice", {
+                    count: account.pendingTransfers,
+                  })}
+                </p>
+              )}
 
               <div className="mt-4 flex justify-end gap-1 border-t border-gray-100 pt-3 dark:border-gray-800">
                 <button
@@ -118,12 +133,11 @@ export const Accounts = () => {
                 <button
                   type="button"
                   className={button.ghostDanger}
-                  disabled={account.balance !== 0}
-                  title={
-                    account.balance !== 0
-                      ? t("errors.accounts.cannotDeleteNonZero")
-                      : undefined
-                  }
+                  disabled={closeBlockedBy(account) !== null}
+                  title={(() => {
+                    const reason = closeBlockedBy(account);
+                    return reason ? t(reason) : undefined;
+                  })()}
                   onClick={() => setDialog({ kind: "close", account })}
                 >
                   {t("dashboard.accounts.close")}
