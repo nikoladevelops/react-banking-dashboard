@@ -63,7 +63,9 @@
     "copy": "Copy",
     "copied": "Copied!",
     "actions": "Actions",
-    "optional": "optional"
+    "optional": "optional",
+    "ok": "OK",
+    "pagination": "Pages"
   },
   "dashboard": {
     "accounts": {
@@ -153,7 +155,9 @@
       "descriptionField": "Note for the recipient",
       "available": "Available: {{amount}}",
       "largeTransferNote": "Transfers of {{amount}} or more are checked by the bank before they reach the recipient.",
-      "ibanPlaceholder": "BG00 KSTR 0000 0000 0000 00"
+      "ibanPlaceholder": "BG00 KSTR 0000 0000 0000 00",
+      "mode": "Send money",
+      "amountPreview": "You will send {{amount}}"
     },
     "confirmation": {
       "confirm": "Yes"
@@ -168,7 +172,8 @@
       "amount": "Amount",
       "description": "Description",
       "defaultDescription": "Cash deposit",
-      "submit": "Book deposit"
+      "submit": "Book deposit",
+      "amountPreview": "{{amount}} will be added to the account"
     },
     "reject": {
       "title": "Reject transfer",
@@ -617,6 +622,11 @@
         "deposit.booked": "booked a deposit",
         "transfer.approved": "approved a transfer",
         "transfer.rejected": "rejected a transfer"
+      },
+      "targets": {
+        "user": "user",
+        "account": "account",
+        "transaction": "transfer"
       }
     },
     "reconciliation": {
@@ -651,7 +661,14 @@
       "noAccounts": "This user has no accounts.",
       "freeze": "Freeze",
       "unfreeze": "Unfreeze",
-      "deposit": "Deposit"
+      "deposit": "Deposit",
+      "blockMessage": "Block {{username}}? They lose access right away and cannot sign in until they are unblocked.",
+      "unblockMessage": "Unblock {{username}}? They will be able to sign in again.",
+      "ownAccountsNote": "These are your own accounts: another administrator has to book deposits into them."
     }
+  },
+  "roles": {
+    "user": "Customer",
+    "admin": "Administrator"
   }
 }

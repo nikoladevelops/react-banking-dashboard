@@ -8,7 +8,7 @@ export function ProfileDetails({ user }: { user: UserProfile }) {
   const { t, i18n } = useTranslation();
   const rows: [string, string | undefined][] = [
     ["settings.username", user.username],
-    ["settings.role", user.role],
+    ["settings.role", t(`roles.${user.role}`)],
     ["settings.email", user.email],
     ["settings.phone", user.phone],
     ["settings.address", user.address],

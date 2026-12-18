@@ -7,6 +7,13 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   size?: "sm" | "md" | "lg";
+  /**
+   * True while the dialog's request is running. The dialog then refuses to
+   * close: the outcome (a success message, or an error to fix) is shown when
+   * the request ends, and someone who closed the dialog early would not see
+   * it and might send the same transfer again thinking it was cancelled.
+   */
+  busy?: boolean;
 }
 
 const FOCUSABLE =
@@ -16,17 +23,31 @@ const widths = { sm: "max-w-sm", md: "max-w-md", lg: "max-w-lg" };
 
 /**
  * Accessible dialog: labelled by its title, traps Tab inside, closes on
- * Escape or a click on the backdrop, and gives focus back on close.
+ * Escape or a click on the backdrop (unless busy), and gives focus back on
+ * close.
  */
-export function Modal({ title, onClose, children, size = "md" }: ModalProps) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  size = "md",
+  busy = false,
+}: ModalProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  // Refs, so the listeners set up once on mount always see current values.
   const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
 
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    busyRef.current = busy;
+  }, [onClose, busy]);
+
+  const requestClose = () => {
+    if (!busyRef.current) onCloseRef.current();
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -40,7 +61,7 @@ export function Modal({ title, onClose, children, size = "md" }: ModalProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onCloseRef.current();
+        if (!busyRef.current) onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -71,7 +92,7 @@ export function Modal({ title, onClose, children, size = "md" }: ModalProps) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCloseRef.current();
+        if (event.target === event.currentTarget) requestClose();
       }}
     >
       <div
@@ -79,6 +100,7 @@ export function Modal({ title, onClose, children, size = "md" }: ModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-busy={busy || undefined}
         tabIndex={-1}
         className={`max-h-[90vh] w-full ${widths[size]} overflow-y-auto rounded-xl bg-white p-6 shadow-xl focus:outline-none dark:bg-custom-dark`}
       >
@@ -91,9 +113,10 @@ export function Modal({ title, onClose, children, size = "md" }: ModalProps) {
           </h2>
           <button
             type="button"
-            onClick={() => onCloseRef.current()}
+            onClick={requestClose}
+            disabled={busy}
             aria-label={t("common.close")}
-            className="rounded p-1 text-2xl leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:hover:bg-gray-800 dark:hover:text-white"
+            className="rounded p-1 text-2xl leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
           >
             ×
           </button>

@@ -54,4 +54,29 @@ describe("Modal", () => {
     expect(opener).toHaveFocus();
     opener.remove();
   });
+
+  it("cannot be closed while busy, so the outcome is never missed", async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Modal title="Send" onClose={onClose} busy>
+        <input aria-label="Amount" />
+      </Modal>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Send" });
+    expect(dialog).toHaveAttribute("aria-busy", "true");
+    await user.keyboard("{Escape}");
+    await user.click(dialog.parentElement!); // the backdrop
+    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(
+      <Modal title="Send" onClose={onClose}>
+        <input aria-label="Amount" />
+      </Modal>,
+    );
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

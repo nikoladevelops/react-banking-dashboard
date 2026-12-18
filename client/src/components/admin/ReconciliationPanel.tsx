@@ -185,7 +185,7 @@ export function ReconciliationPanel() {
           {isFetching ? t("common.processing") : t("admin.reconciliation.run")}
         </button>
         {data && (
-          <span className="text-xs text-gray-500">
+          <span className="text-xs text-gray-500 dark:text-gray-400">
             {formatDateTime(data.checkedAt, i18n.language)}
           </span>
         )}

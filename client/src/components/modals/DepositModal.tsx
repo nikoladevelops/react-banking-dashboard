@@ -1,12 +1,17 @@
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useDepositCash } from "../../hooks/useAdminHooks";
 import { toast } from "../../toastStore";
 import type { Account } from "../../types/api";
 import { formatIban } from "../../utility/iban";
 import { newIdempotencyKey } from "../../utility/idempotency";
-import { centsToDecimal, parseAmount } from "../../utility/money";
+import {
+  amountPlaceholder,
+  centsToDecimal,
+  formatMoney,
+  parseAmount,
+} from "../../utility/money";
 import { Field } from "../ui/Field";
 import { Modal } from "../ui/Modal";
 import { FormError } from "../ui/States";
@@ -25,7 +30,7 @@ export const DepositModal = ({
   account: Account;
   onClose: () => void;
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const deposit = useDepositCash();
   // One key per opened form: resubmitting after an error or a timeout can
   // never book the same cash twice.
@@ -33,6 +38,7 @@ export const DepositModal = ({
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: {
@@ -41,8 +47,13 @@ export const DepositModal = ({
     },
   });
 
+  const amountCents = parseAmount(
+    useWatch({ control, name: "amount" }),
+    i18n.language,
+  );
+
   const onSubmit = (data: FormValues) => {
-    const cents = parseAmount(data.amount);
+    const cents = parseAmount(data.amount, i18n.language);
     if (cents === null) return;
     deposit.mutate(
       {
@@ -61,7 +72,11 @@ export const DepositModal = ({
   };
 
   return (
-    <Modal title={t("modals.deposit.title")} onClose={onClose}>
+    <Modal
+      title={t("modals.deposit.title")}
+      onClose={onClose}
+      busy={deposit.isPending}
+    >
       <p className="mb-4 font-mono text-sm text-gray-600 dark:text-gray-300">
         {account.name} · {formatIban(account.accountNumber)}
       </p>
@@ -70,15 +85,26 @@ export const DepositModal = ({
           label={`${t("modals.deposit.amount")} (${account.currency})`}
           required
           error={errors.amount?.message && t(errors.amount.message)}
+          hint={
+            amountCents !== null
+              ? t("modals.deposit.amountPreview", {
+                  amount: formatMoney(
+                    amountCents,
+                    account.currency,
+                    i18n.language,
+                  ),
+                })
+              : undefined
+          }
         >
           <input
             {...register("amount", {
               validate: (value) =>
-                parseAmount(value) !== null ||
+                parseAmount(value, i18n.language) !== null ||
                 "errors.transactions.amountInvalid",
             })}
             inputMode="decimal"
-            placeholder="0.00"
+            placeholder={amountPlaceholder(i18n.language)}
             className={inputClass}
           />
         </Field>
@@ -99,7 +125,12 @@ export const DepositModal = ({
         </Field>
         <FormError error={deposit.error} />
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onClose} className={button.secondary}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={deposit.isPending}
+            className={button.secondary}
+          >
             {t("common.cancel")}
           </button>
           <button
