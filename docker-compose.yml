@@ -50,6 +50,11 @@ services:
       SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@kestrel.example}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      # Per client address: failed sign-ins and sign-ups per 15 minutes, and
+      # API requests per minute. Raise them only to load test from one
+      # machine (tools/simulate-customers.mjs).
+      RATE_LIMIT_AUTH_MAX: ${RATE_LIMIT_AUTH_MAX:-20}
+      RATE_LIMIT_API_MAX: ${RATE_LIMIT_API_MAX:-300}
 
   web:
     build:
