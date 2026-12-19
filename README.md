@@ -229,6 +229,29 @@ The API and the web app run on your machine; only MongoDB runs in Docker.
    npm run dev
    ```
 
+### Updating to a newer version
+
+Your data stays where it is (the Docker volume, or your own MongoDB).
+
+- **Docker (Options A and B):** get the new code and rebuild. Only what
+  changed is rebuilt, and the containers restart with it.
+
+  ```bash
+  git pull
+  docker compose up -d --build --wait
+  ```
+
+  Running `./setup.sh` again does the same: it keeps your `.env` and your
+  data, and skips the admin and demo customers that already exist.
+- **Development mode (Option C):** `git pull`, then `npm ci` in both `server`
+  and `client` (the dependencies may have changed), and restart `npm run dev`
+  in each.
+- **New settings:** compare your `.env` files with the `.env.example` next to
+  them. If a required setting is missing, the API does not start and names it.
+- **Coming from the first version of the app** (before Kestrel Bank)? Upgrade
+  the database once, as described in
+  [Upgrading a database from the previous version](#upgrading-a-database-from-the-previous-version).
+
 ### Troubleshooting
 
 | Symptom | Cause and fix |
