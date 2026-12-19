@@ -1,0 +1,40 @@
+info:
+  name: Large Transfer Needs Approval
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/transactions"
+  body:
+    type: json
+    data: |-
+      {
+        "fromAccountNumber": "{{aliceAccountNumber}}",
+        "toAccountNumber": "{{bobAccountNumber}}",
+        "amount": 15000,
+        "title": "Car"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("pendingTransactionId", res.getBody().data.id);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.data.status
+      operator: eq
+      value: "pending"
+
+docs: |-
+  Transfers of 10,000.00 or more wait for an admin (four-eyes rule).
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

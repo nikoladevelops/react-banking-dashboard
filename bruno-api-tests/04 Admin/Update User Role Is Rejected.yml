@@ -1,0 +1,30 @@
+info:
+  name: Update User Role Is Rejected
+  type: http
+  seq: 8
+
+http:
+  method: PATCH
+  url: "{{baseURL}}/api/users/{{bobId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "role": "admin"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "validation.unknownField"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

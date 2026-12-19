@@ -4,7 +4,7 @@ const Help = () => {
   const { t } = useTranslation();
 
   return (
-    <main className="min-h-screen bg-gray-50 dark:bg-custom-dark text-gray-800 dark:text-gray-200 px-6 py-16">
+    <div className="min-h-screen bg-gray-50 dark:bg-custom-dark text-gray-800 dark:text-gray-200 px-6 py-16">
       <div className="mx-auto max-w-4xl">
         <header className="text-center">
           <h1 className="text-4xl font-extrabold">{t("help.hero.title")}</h1>
@@ -23,16 +23,16 @@ const Help = () => {
           </p>
           <div className="mt-4">
             <a
-              href="mailto:support@fibank.example"
+              href="mailto:support@kestrel.example"
               className="text-indigo-600 hover:underline dark:text-green-400"
             >
-              support@fibank.example
+              support@kestrel.example
             </a>
           </div>
         </section>
 
         <section className="mt-10">
-          <h3 className="text-xl font-semibold">{t("help.faq.title")}</h3>
+          <h2 className="text-2xl font-semibold">{t("help.faq.title")}</h2>
 
           <div className="mt-4 space-y-3">
             <details className="rounded-lg border">
@@ -64,7 +64,7 @@ const Help = () => {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 };
 

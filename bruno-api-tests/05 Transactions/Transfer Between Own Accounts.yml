@@ -1,0 +1,33 @@
+info:
+  name: Transfer Between Own Accounts
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/transactions"
+  body:
+    type: json
+    data: |-
+      {
+        "fromAccountNumber": "{{aliceAccountNumber}}",
+        "toAccountNumber": "{{aliceSavingsNumber}}",
+        "amount": "1000",
+        "title": "Monthly savings"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.data.direction
+      operator: eq
+      value: "internal"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

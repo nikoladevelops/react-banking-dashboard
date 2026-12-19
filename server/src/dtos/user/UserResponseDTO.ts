@@ -1,13 +1,17 @@
 export default interface UserResponseDTO {
   id: string;
   username: string;
-  email: string;
-  egn: string;
-  identityDoc?: string;
+  role: string;
+  isBlocked: boolean;
+  /** e.g. "••••••1234": the full EGN never leaves the server. */
+  egnMasked: string;
+  identityDocMasked?: string;
   fullNameCyrillic: string;
   fullNameLatin: string;
-  isBlocked: boolean;
-  role: string;
+  email: string;
+  phone: string;
+  address: string;
+  lockedUntil?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

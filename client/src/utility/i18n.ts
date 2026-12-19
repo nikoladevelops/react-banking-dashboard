@@ -3,6 +3,10 @@ import { initReactI18next } from "react-i18next";
 import HttpBackend from "i18next-http-backend";
 import LanguageDetector from "i18next-browser-languagedetector";
 
+i18n.on("languageChanged", (lng) => {
+  document.documentElement.lang = lng;
+});
+
 i18n
   .use(HttpBackend)
   .use(LanguageDetector)
@@ -10,7 +14,9 @@ i18n
   .init({
     fallbackLng: "en",
     supportedLngs: ["en", "bg"],
-    debug: import.meta.env.DEV,
+    nonExplicitSupportedLngs: true,
+    load: "languageOnly",
+    debug: false,
     interpolation: { escapeValue: false },
     backend: { loadPath: "/locales/{{lng}}/translation.json" },
     detection: {

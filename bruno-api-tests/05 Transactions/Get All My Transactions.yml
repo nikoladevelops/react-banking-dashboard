@@ -1,0 +1,24 @@
+info:
+  name: Get All My Transactions
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: "{{baseURL}}/api/transactions?limit=10"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.meta.total
+      operator: eq
+      value: "4"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

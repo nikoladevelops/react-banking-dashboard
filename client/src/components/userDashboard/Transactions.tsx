@@ -1,115 +1,176 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useTransactions } from "../../hooks/useTransactionHooks.js";
-import { CreateTransactionModal } from "../modals/CreateTransactionModal.js";
+import { useAllAccounts } from "../../hooks/useAccountHooks";
+import { useTransactions } from "../../hooks/useTransactionHooks";
+import type { Transaction } from "../../types/api";
+import { TransactionStatus } from "../../types/enums";
+import { formatDate } from "../../utility/format";
+import { formatIban } from "../../utility/iban";
+import { formatMoney } from "../../utility/money";
+import { CreateTransactionModal } from "../modals/CreateTransactionModal";
+import { Badge } from "../ui/Badge";
+import { transactionStatusTone } from "../ui/badgeTones";
+import { Pagination } from "../ui/Pagination";
+import { EmptyState, ErrorState, LoadingState } from "../ui/States";
+import { button, inputClass } from "../ui/styles";
+
+const PAGE_SIZE = 8;
+
+function signedCents(tx: Transaction): number {
+  return tx.direction === "outgoing" ? -tx.amount : tx.amount;
+}
+
+function amountColor(tx: Transaction): string {
+  if (tx.status === TransactionStatus.REJECTED)
+    return "text-gray-500 line-through dark:text-gray-400";
+  if (tx.direction === "incoming") return "text-green-700 dark:text-green-400";
+  if (tx.direction === "outgoing") return "text-gray-900 dark:text-white";
+  return "text-gray-600 dark:text-gray-300";
+}
 
 export const Transactions = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [page, setPage] = useState(0);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [accountId, setAccountId] = useState("");
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const { data: accounts } = useAllAccounts();
 
-  const limit = 5;
-  const offset = page * limit;
+  // The filtered account was closed: it left the list, so the menu would show
+  // "All accounts" while the list still showed only that account.
+  if (accountId && accounts && !accounts.some((a) => a.id === accountId)) {
+    setAccountId("");
+    setPage(0);
+  }
 
-  const {
-    data: rawTransactions = [],
-    isLoading,
-    error,
-    refetch,
-  } = useTransactions(limit + 1, offset);
-
-  const transactions = rawTransactions.slice(0, limit);
-  const hasNextPage = rawTransactions.length === limit + 1;
-
-  if (isLoading)
-    return (
-      <div className="flex h-64 items-center justify-center text-gray-500">
-        {t("common.processing")}
-      </div>
-    );
-
-  if (error)
-    return (
-      <div className="p-4 text-red-600">
-        {t("errors.server.internalServerError")}: {(error as Error).message}
-        <button onClick={() => refetch()} className="underline">
-          {t("common.retry")}
-        </button>
-      </div>
-    );
+  const { data, isLoading, error, refetch } = useTransactions(
+    PAGE_SIZE,
+    page * PAGE_SIZE,
+    accountId || undefined,
+  );
+  const transactions = data?.items ?? [];
 
   return (
-    <div className="w-full">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-800 dark:text-white">
-          {t("dashboard.transactions.title")}
-        </h1>
-        <button
-          onClick={() => setIsCreateModalOpen(true)}
-          className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700"
+    <section className="w-full" aria-labelledby="transactions-heading">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2
+          id="transactions-heading"
+          className="text-2xl font-bold text-gray-800 dark:text-white"
         >
-          + {t("dashboard.transactions.newTransaction")}
-        </button>
+          {t("dashboard.transactions.title")}
+        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="sr-only" htmlFor="transactions-account">
+            {t("dashboard.transactions.filterLabel")}
+          </label>
+          <select
+            id="transactions-account"
+            value={accountId}
+            onChange={(event) => {
+              setAccountId(event.target.value);
+              setPage(0);
+            }}
+            className={inputClass.replace("w-full", "w-auto")}
+          >
+            <option value="">{t("dashboard.transactions.allAccounts")}</option>
+            {accounts?.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setIsTransferOpen(true)}
+            className={button.primary}
+          >
+            + {t("dashboard.transactions.newTransaction")}
+          </button>
+        </div>
       </div>
 
-      <CreateTransactionModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+      {isLoading ? (
+        <LoadingState />
+      ) : error ? (
+        <ErrorState error={error} onRetry={() => refetch()} />
+      ) : transactions.length === 0 ? (
+        <EmptyState message={t("dashboard.transactions.empty")} />
+      ) : (
+        <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-700 dark:bg-custom-dark">
+          {transactions.map((tx) => (
+            <li
+              key={tx.id}
+              className="flex flex-wrap items-start justify-between gap-3 p-4"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-gray-900 dark:text-white">
+                  {tx.title}
+                </p>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  {tx.type === "deposit" ? (
+                    // Deposit titles default to "Cash deposit": don't say it twice.
+                    tx.title !== t("dashboard.transactions.cashDeposit") &&
+                    t("dashboard.transactions.cashDeposit")
+                  ) : tx.direction === "incoming" ? (
+                    <>
+                      {t("dashboard.transactions.from")}{" "}
+                      <span className="font-mono">
+                        {formatIban(tx.fromAccountNumber ?? "")}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {t("dashboard.transactions.to")}{" "}
+                      <span className="font-mono">
+                        {formatIban(tx.toAccountNumber)}
+                      </span>
+                    </>
+                  )}
+                </p>
+                {tx.description && (
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    {tx.description}
+                  </p>
+                )}
+                {tx.rejectionReason && (
+                  <p className="text-sm text-red-700 dark:text-red-400">
+                    {t("dashboard.transactions.rejectedBecause", {
+                      reason: tx.rejectionReason,
+                    })}
+                  </p>
+                )}
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  {formatDate(tx.transactionDate, i18n.language)}
+                </p>
+              </div>
+              <div className="flex flex-col items-end gap-1">
+                <p
+                  className={`text-lg font-bold tabular-nums ${amountColor(tx)}`}
+                >
+                  {formatMoney(signedCents(tx), tx.currency, i18n.language, {
+                    signed: tx.direction !== "internal",
+                  })}
+                </p>
+                {tx.status !== TransactionStatus.COMPLETED && (
+                  <Badge tone={transactionStatusTone[tx.status] ?? "gray"}>
+                    {t(`transactionStatus.${tx.status}`)}
+                  </Badge>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Pagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={data?.total ?? 0}
+        onChange={setPage}
       />
 
-      <div className="space-y-4">
-        {transactions.map((tx) => (
-          <div
-            key={tx.id}
-            className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-custom-dark"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="font-semibold text-gray-900 dark:text-white">
-                  {tx.title}
-                </h2>
-                <p className="text-sm dark:text-gray-400">
-                  {t("dashboard.transactions.from")}: {tx.fromAccountNumber}
-                </p>
-                <p className="text-sm dark:text-gray-400">
-                  {t("dashboard.transactions.to")}: {tx.toAccountNumber}
-                </p>
-                <p className="text-xs text-gray-500">
-                  {new Date(tx.transactionDate).toLocaleDateString()}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-lg font-bold text-gray-900 dark:text-white">
-                  {(tx.amount / 100).toFixed(2)} {tx.currency}
-                </p>
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-                  {tx.status}
-                </span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-8 flex items-center justify-center gap-4">
-        <button
-          onClick={() => setPage((p) => Math.max(0, p - 1))}
-          disabled={page === 0}
-          className="rounded bg-gray-200 px-4 py-2 font-medium text-gray-800 transition-opacity disabled:opacity-50 dark:bg-gray-700 dark:text-white"
-        >
-          {t("dashboard.transactions.previous")}
-        </button>
-        <span className="font-medium text-gray-700 dark:text-gray-300">
-          {t("dashboard.transactions.page")} {page + 1}
-        </span>
-        <button
-          onClick={() => setPage((p) => p + 1)}
-          disabled={!hasNextPage}
-          className="rounded bg-gray-200 px-4 py-2 font-medium text-gray-800 transition-opacity disabled:opacity-50 dark:bg-gray-700 dark:text-white"
-        >
-          {t("dashboard.transactions.next")}
-        </button>
-      </div>
-    </div>
+      {isTransferOpen && (
+        <CreateTransactionModal onClose={() => setIsTransferOpen(false)} />
+      )}
+    </section>
   );
 };

@@ -1,79 +1,58 @@
-import { type Request, type Response } from "express";
+import type { Response } from "express";
+import { currentUser } from "../middleware/auth.js";
+import { toTransactionResponse } from "../mappers/transactionMapper.js";
 import * as transactionService from "../services/transactionService.js";
 import { successResponse } from "../utils/response.js";
-import { UnauthorizedError } from "../utils/errors.js";
-import { ErrorKeys } from "../constants/errorKeys.js";
-import type { ITransaction } from "../models/Transaction.js";
-import type TransactionResponseDTO from "../dtos/transaction/TransactionResponseDTO.js";
+import type {
+  CreateTransferInput,
+  TransactionListQuery,
+} from "../validation/transaction.schemas.js";
+import {
+  idempotencyKeyOf,
+  sendMoneyMovement,
+  withValidatedQuery,
+  type ValidatedRequest,
+} from "./http.js";
 
-function toTransactionResponseDTO(tx: ITransaction): TransactionResponseDTO {
-  const dto: TransactionResponseDTO = {
-    id: tx._id.toString(),
-    fromAccountNumber: tx.fromAccountNumber,
-    toAccountNumber: tx.toAccountNumber,
-    title: tx.title,
-    amount: tx.amount,
-    currency: tx.currency,
-    status: tx.status,
-    transactionDate: tx.transactionDate,
-    executedBy: tx.executedBy.toString(),
-    createdAt: tx.createdAt,
-    updatedAt: tx.updatedAt,
-  };
-
-  if (tx.approvedBy) dto.approvedBy = tx.approvedBy.toString();
-  if (tx.description) dto.description = tx.description;
-  return dto;
-}
-
-function getCurrentUserId(req: Request): string {
-  const user = (req as any).user;
-  if (!user || !user.id) {
-    throw new UnauthorizedError(
-      "Authentication required",
-      ErrorKeys.auth.tokenMissing,
+export const getTransactionHistory = withValidatedQuery<TransactionListQuery>(
+  async (req, res) => {
+    const user = currentUser(req);
+    const { items, total, page } =
+      await transactionService.listUserTransactions(user.id, req.query);
+    res.status(200).json(
+      successResponse(
+        items.map((tx) => toTransactionResponse(tx, user.id)),
+        { ...page, total },
+      ),
     );
-  }
-  return user.id;
-}
-
-export const getTransactionHistory = async (req: Request, res: Response) => {
-  const currentUserId = getCurrentUserId(req);
-  const limit = parseInt(req.query.limit as string) || 5;
-  const skip = parseInt(req.query.offset as string) || 0;
-
-  const transactions = await transactionService.getUserTransactions(
-    currentUserId,
-    skip,
-    limit,
-  );
-
-  const response = transactions.map(toTransactionResponseDTO);
-  res.status(200).json(successResponse(response));
-};
+  },
+);
 
 export const getTransactionById = async (
-  req: Request<{ id: string }>,
+  req: ValidatedRequest<{ id: string }>,
   res: Response,
 ) => {
-  const currentUserId = getCurrentUserId(req);
-  const transaction = await transactionService.getTransactionByIdOrThrow(
+  const user = currentUser(req);
+  const tx = await transactionService.getTransactionForUser(
     req.params.id,
-    currentUserId,
+    user.id,
   );
-
-  const response = toTransactionResponseDTO(transaction);
-  res.status(200).json(successResponse(response));
+  res.status(200).json(successResponse(toTransactionResponse(tx, user.id)));
 };
 
-export const createTransaction = async (req: Request, res: Response) => {
-  const currentUserId = getCurrentUserId(req);
-
-  const transaction = await transactionService.transferMoney(
+/**
+ * Send an `Idempotency-Key` header to make retries safe: repeating the request
+ * with the same key returns the original transfer (200) instead of a new one.
+ */
+export const createTransaction = async (
+  req: ValidatedRequest<object, CreateTransferInput>,
+  res: Response,
+) => {
+  const user = currentUser(req);
+  const result = await transactionService.transfer(
+    user,
     req.body,
-    currentUserId,
+    idempotencyKeyOf(req),
   );
-
-  const response = toTransactionResponseDTO(transaction);
-  res.status(201).json(successResponse(response));
+  sendMoneyMovement(res, result, (tx) => toTransactionResponse(tx, user.id));
 };

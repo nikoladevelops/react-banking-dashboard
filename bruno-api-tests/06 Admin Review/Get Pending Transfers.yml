@@ -1,0 +1,28 @@
+info:
+  name: Get Pending Transfers
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseURL}}/api/admin/transactions/pending?limit=100"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("lists the transfer waiting for approval", () => {
+          const ids = res.getBody().data.map((tx) => tx.id);
+          expect(ids).to.include(bru.getVar("pendingTransactionId"));
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -1,0 +1,35 @@
+info:
+  name: Reconciliation
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{baseURL}}/api/admin/reconciliation"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.ok
+      operator: eq
+      value: "true"
+    - expression: res.body.data.mismatches
+      operator: length
+      value: "0"
+    - expression: res.body.data.problems
+      operator: length
+      value: "0"
+
+docs: |-
+  Recomputes every balance from the transaction history, from one consistent
+  snapshot, and checks per currency that cash deposited = money in accounts +
+  money held for approval.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

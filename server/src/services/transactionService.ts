@@ -1,143 +1,354 @@
-import mongoose from "mongoose";
-import type CreateTransactionDTO from "../dtos/transaction/CreateTransactionDTO.js";
-import type { ITransaction } from "../models/Transaction.js";
-import transactionRepository from "../repositories/transactionRepository.js";
-import accountRepository from "../repositories/accountRepository.js";
-import {
-  BadRequestError,
-  NotFoundError,
-  ForbiddenError,
-} from "../utils/errors.js";
+import { Types, type ClientSession } from "mongoose";
+import { env } from "../config/env.js";
+import { logger } from "../config/logger.js";
 import { ErrorKeys } from "../constants/errorKeys.js";
 import { AccountStatus } from "../enums/account.enum.js";
+import { AuditAction } from "../enums/audit.enum.js";
+import {
+  TransactionStatus,
+  TransactionType,
+} from "../enums/transaction.enum.js";
+import type { ITransaction } from "../models/Transaction.js";
+import accountRepository from "../repositories/accountRepository.js";
+import transactionRepository from "../repositories/transactionRepository.js";
+import type { UserContext } from "../types/userContext.js";
+import { runInTransaction } from "../utils/db.js";
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from "../utils/errors.js";
+import type { Pagination } from "../validation/common.js";
+import type {
+  CreateTransferInput,
+  TransactionListQuery,
+} from "../validation/transaction.schemas.js";
+import * as auditService from "./auditService.js";
+import { assertCredited } from "./credits.js";
+import { runOnce, type MoneyMovementResult } from "./idempotency.js";
 
-export const getTransactionByIdOrThrow = async (
+export type TransferResult = MoneyMovementResult;
+
+function isVisibleTo(tx: ITransaction, userId: string): boolean {
+  return (
+    tx.fromOwner?.toString() === userId ||
+    tx.toOwner.toString() === userId ||
+    tx.executedBy.toString() === userId
+  );
+}
+
+export async function getTransactionForUser(
   id: string,
-  currentUserId: string,
-): Promise<ITransaction> => {
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new BadRequestError(
-      "Invalid transaction ID",
-      ErrorKeys.transactions.invalidId,
-    );
-  }
-
-  const transaction = await transactionRepository.findById(id);
-  if (!transaction) {
+  userId: string,
+): Promise<ITransaction> {
+  const tx = await transactionRepository.findById(id);
+  if (!tx || !isVisibleTo(tx, userId)) {
     throw new NotFoundError(
       "Transaction not found",
       ErrorKeys.transactions.notFound,
     );
   }
+  return tx;
+}
 
-  // Authorization: check ownership via account numbers
-  const fromAccount = await accountRepository.findByAccountNumber(
-    transaction.fromAccountNumber,
+export async function listUserTransactions(
+  userId: string,
+  query: TransactionListQuery,
+) {
+  const page = { limit: query.limit, offset: query.offset };
+  if (query.accountId) {
+    const account = await accountRepository.findById(query.accountId);
+    if (!account || account.owner.toString() !== userId) {
+      throw new NotFoundError("Account not found", ErrorKeys.accounts.notFound);
+    }
+  }
+  const result = await transactionRepository.listForUser(
+    userId,
+    page,
+    query.accountId,
   );
-  const toAccount = await accountRepository.findByAccountNumber(
-    transaction.toAccountNumber,
+  return { ...result, page };
+}
+
+/** A replayed request must describe the same transfer as the original. */
+function isSameTransfer(
+  existing: ITransaction,
+  input: CreateTransferInput,
+): boolean {
+  return (
+    existing.type === TransactionType.TRANSFER &&
+    existing.fromAccountNumber === input.fromAccountNumber &&
+    existing.toAccountNumber === input.toAccountNumber &&
+    existing.amount === input.amountCents
   );
+}
 
-  const isOwner =
-    (fromAccount && fromAccount.owner.toString() === currentUserId) ||
-    (toAccount && toAccount.owner.toString() === currentUserId) ||
-    transaction.executedBy.toString() === currentUserId;
+/**
+ * Moves money between two accounts. Everything happens in one MongoDB
+ * transaction: either both balances change and the history entry is written,
+ * or nothing changes at all.
+ *
+ * Large transfers (>= LARGE_TRANSFER_THRESHOLD_CENTS) debit the sender
+ * immediately ("hold") but only credit the recipient once an admin approves.
+ * Both accounts count the transfer in `pendingTransfers` meanwhile, which
+ * keeps either of them from being closed while it is in flight.
+ */
+export async function transfer(
+  user: UserContext,
+  input: CreateTransferInput,
+  idempotencyKey?: string,
+): Promise<TransferResult> {
+  const userId = new Types.ObjectId(user.id);
 
-  if (!isOwner) {
-    throw new ForbiddenError("Access denied", ErrorKeys.transactions.forbidden);
-  }
+  return runOnce(
+    userId,
+    idempotencyKey,
+    (existing) => isSameTransfer(existing, input),
+    async (session) => {
+      // Sequential on purpose: a transaction's session cannot run operations in parallel.
+      const from = await accountRepository.findByAccountNumber(
+        input.fromAccountNumber,
+        session,
+      );
+      const to = await accountRepository.findByAccountNumber(
+        input.toAccountNumber,
+        session,
+      );
 
-  return transaction;
-};
+      if (!from || !to) {
+        throw new NotFoundError(
+          "Account not found",
+          ErrorKeys.transactions.accountNotFound,
+        );
+      }
+      if (from.owner.toString() !== user.id) {
+        throw new ForbiddenError(
+          "You do not own the source account",
+          ErrorKeys.transactions.forbidden,
+        );
+      }
+      if (
+        from.status !== AccountStatus.ACTIVE ||
+        to.status !== AccountStatus.ACTIVE
+      ) {
+        throw new BadRequestError(
+          "Account is not active",
+          ErrorKeys.transactions.accountNotActive,
+        );
+      }
+      if (
+        from.currency !== to.currency ||
+        (input.currency && input.currency !== from.currency)
+      ) {
+        throw new BadRequestError(
+          "Currency conversion is not supported",
+          ErrorKeys.transactions.currencyConversionImpossible,
+        );
+      }
 
-export const getUserTransactions = async (
-  currentUserId: string,
-  skip?: number,
-  limit?: number,
-): Promise<ITransaction[]> => {
-  return await transactionRepository.findAllByUser(currentUserId, skip, limit);
-};
+      const needsApproval =
+        input.amountCents >= env().LARGE_TRANSFER_THRESHOLD_CENTS;
 
-const normalize = (val: string) => val.trim().toUpperCase();
+      // The checks above read a snapshot; these conditional updates re-check
+      // against the live documents, and any concurrent change to the same
+      // account makes MongoDB abort and retry this whole function.
+      const debited = await accountRepository.debitIfSufficient(
+        from._id,
+        input.amountCents,
+        session,
+        { holdForApproval: needsApproval },
+      );
+      if (!debited) {
+        throw new BadRequestError(
+          "Insufficient balance",
+          ErrorKeys.transactions.insufficientBalance,
+        );
+      }
 
-export const transferMoney = async (
-  dto: CreateTransactionDTO,
-  currentUserId: string,
-): Promise<ITransaction> => {
-  if (!dto?.fromAccountNumber || !dto?.toAccountNumber) {
-    throw new BadRequestError(
-      "Account numbers required",
-      ErrorKeys.transactions.fromAccountRequired,
-    );
-  }
+      if (needsApproval) {
+        // Writes the recipient too, so closing it now conflicts with this transfer.
+        const reserved = await accountRepository.reserveIncoming(
+          to._id,
+          session,
+        );
+        if (!reserved) {
+          throw new BadRequestError(
+            "Account is not active",
+            ErrorKeys.transactions.accountNotActive,
+          );
+        }
+      } else {
+        assertCredited(
+          await accountRepository.credit(to._id, input.amountCents, session),
+          ErrorKeys.transactions.accountNotActive,
+        );
+      }
 
-  const fromNumber = normalize(dto.fromAccountNumber);
-  const toNumber = normalize(dto.toAccountNumber);
+      return transactionRepository.create(
+        {
+          type: TransactionType.TRANSFER,
+          fromAccount: from._id,
+          fromAccountNumber: from.accountNumber,
+          fromOwner: from.owner,
+          toAccount: to._id,
+          toAccountNumber: to.accountNumber,
+          toOwner: to.owner,
+          title: input.title,
+          ...(input.description ? { description: input.description } : {}),
+          amount: input.amountCents,
+          currency: from.currency,
+          status: needsApproval
+            ? TransactionStatus.PENDING
+            : TransactionStatus.COMPLETED,
+          transactionDate: new Date(),
+          executedBy: userId,
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+        },
+        session,
+      );
+    },
+  );
+}
 
-  if (fromNumber === toNumber) {
-    throw new BadRequestError(
-      "Cannot transfer to same account",
-      ErrorKeys.transactions.transferToSameAccountImpossible,
-    );
-  }
+// ---- Admin: approval of large transfers ------------------------------------
 
-  if (typeof dto.amount !== "number" || dto.amount <= 0) {
-    throw new BadRequestError(
-      "Amount must be positive",
-      ErrorKeys.transactions.amountHasToBePositive,
-    );
-  }
+export async function listPendingTransfers(page: Pagination) {
+  const result = await transactionRepository.listByStatus(
+    TransactionStatus.PENDING,
+    page,
+  );
+  return { ...result, page };
+}
 
-  const amountCents = Math.round(dto.amount * 100);
-
-  const fromAccount = await accountRepository.findByAccountNumber(fromNumber);
-  const toAccount = await accountRepository.findByAccountNumber(toNumber);
-
-  if (!fromAccount || !toAccount) {
+async function explainReviewFailure(
+  id: string,
+  reviewerId: string,
+): Promise<never> {
+  const tx = await transactionRepository.findById(id);
+  if (!tx)
     throw new NotFoundError(
-      "Accounts not found",
-      ErrorKeys.transactions.accountNotFound,
+      "Transaction not found",
+      ErrorKeys.transactions.notFound,
     );
-  }
-
-  if (fromAccount.owner.toString() !== currentUserId) {
+  const involved = [tx.executedBy, tx.fromOwner, tx.toOwner].some(
+    (id) => id?.toString() === reviewerId,
+  );
+  if (involved) {
     throw new ForbiddenError(
-      "You do not own the source account",
-      ErrorKeys.transactions.forbidden,
+      "You cannot review a transfer from or to your own accounts",
+      ErrorKeys.transactions.cannotReviewOwn,
     );
   }
+  throw new BadRequestError(
+    "Transaction is not pending",
+    ErrorKeys.transactions.notPending,
+  );
+}
 
-  if (
-    fromAccount.status !== AccountStatus.ACTIVE ||
-    toAccount.status !== AccountStatus.ACTIVE
-  ) {
-    throw new BadRequestError(
-      "One or both accounts are not active",
+/** Both accounts stop counting a transfer as pending once it is reviewed. */
+async function releaseHolds(
+  tx: ITransaction,
+  session: ClientSession,
+): Promise<void> {
+  for (const account of [tx.fromAccount, tx.toAccount]) {
+    if (
+      account &&
+      !(await accountRepository.releasePending(account, session))
+    ) {
+      // Only possible for transfers created before the counter existed (the
+      // migration backfills it); reconciliation reports any drift.
+      logger.warn(
+        { transactionId: tx._id.toString(), accountId: account.toString() },
+        "Pending transfer counter was already zero",
+      );
+    }
+  }
+}
+
+function sourceAccountOf(tx: ITransaction): Types.ObjectId {
+  if (!tx.fromAccount) {
+    throw new Error(`Pending transaction ${tx._id} has no source account`);
+  }
+  return tx.fromAccount;
+}
+
+/**
+ * Four-eyes rule: someone other than the sender, and other than anyone whose
+ * account the transfer touches, completes it.
+ */
+export async function approveTransfer(
+  actor: UserContext,
+  id: string,
+): Promise<ITransaction> {
+  const reviewer = new Types.ObjectId(actor.id);
+  const result = await runInTransaction(async (session) => {
+    // The status change is a conditional update: of two admins acting at the
+    // same moment, one conflicts, is retried, and then finds nothing pending.
+    const tx = await transactionRepository.review(
+      id,
+      reviewer,
+      TransactionStatus.COMPLETED,
+      session,
+    );
+    if (!tx) return null;
+    sourceAccountOf(tx);
+
+    // A refused credit rolls back the status change too: the admin can unfreeze
+    // the recipient, or reject the transfer instead.
+    assertCredited(
+      await accountRepository.credit(tx.toAccount, tx.amount, session),
       ErrorKeys.transactions.accountNotActive,
     );
-  }
-
-  if (fromAccount.currency !== toAccount.currency) {
-    throw new BadRequestError(
-      "Currency mismatch",
-      ErrorKeys.transactions.currencyConversionImpossible,
+    await releaseHolds(tx, session);
+    await auditService.record(
+      actor,
+      AuditAction.TRANSFER_APPROVED,
+      "transaction",
+      tx._id,
+      { amount: tx.amount, currency: tx.currency },
+      session,
     );
-  }
+    return tx;
+  });
+  return result ?? explainReviewFailure(id, actor.id);
+}
 
-  if (fromAccount.balance < amountCents) {
-    throw new BadRequestError(
-      "Insufficient balance",
-      ErrorKeys.transactions.insufficientBalance,
+/** Rejecting returns the held money to the sender. */
+export async function rejectTransfer(
+  actor: UserContext,
+  id: string,
+  reason: string,
+): Promise<ITransaction> {
+  const reviewer = new Types.ObjectId(actor.id);
+  const result = await runInTransaction(async (session) => {
+    const tx = await transactionRepository.review(
+      id,
+      reviewer,
+      TransactionStatus.REJECTED,
+      session,
+      reason,
     );
-  }
+    if (!tx) return null;
 
-  return await transactionRepository.transferBetweenAccounts(
-    fromAccount.accountNumber,
-    toAccount.accountNumber,
-    amountCents,
-    fromAccount.currency,
-    dto.title,
-    dto.description,
-    new mongoose.Types.ObjectId(currentUserId),
-  );
-};
+    // Frozen accounts take the refund. Closed ones cannot occur: an account
+    // with a transfer in flight cannot be closed. If the refund is refused
+    // anyway, the rejection rolls back and the money stays held, never lost.
+    assertCredited(
+      await accountRepository.credit(sourceAccountOf(tx), tx.amount, session, {
+        allowFrozen: true,
+      }),
+      ErrorKeys.transactions.accountNotActive,
+    );
+    await releaseHolds(tx, session);
+    await auditService.record(
+      actor,
+      AuditAction.TRANSFER_REJECTED,
+      "transaction",
+      tx._id,
+      { amount: tx.amount, currency: tx.currency, reason },
+      session,
+    );
+    return tx;
+  });
+  return result ?? explainReviewFailure(id, actor.id);
+}

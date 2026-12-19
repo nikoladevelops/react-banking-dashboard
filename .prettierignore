@@ -1,0 +1,6 @@
+node_modules
+dist
+coverage
+*.yml
+package-lock.json
+client/public/locales

@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 
 const About = () => {
   const { t } = useTranslation();
 
   return (
-    <main className="min-h-screen bg-gray-50 dark:bg-custom-dark text-gray-800 dark:text-gray-200 px-6 py-16">
+    <div className="min-h-screen bg-gray-50 dark:bg-custom-dark text-gray-800 dark:text-gray-200 px-6 py-16">
       <div className="mx-auto max-w-4xl">
         <header className="text-center">
           <h1 className="text-4xl font-extrabold">{t("about.hero.title")}</h1>
@@ -32,7 +33,7 @@ const About = () => {
         </section>
 
         <section className="mt-8">
-          <h3 className="text-2xl font-semibold">{t("about.why.title")}</h3>
+          <h2 className="text-2xl font-semibold">{t("about.why.title")}</h2>
           <ul className="mt-3 space-y-2 text-gray-600 dark:text-gray-300">
             <li>• {t("about.why.p1")}</li>
             <li>• {t("about.why.p2")}</li>
@@ -41,7 +42,7 @@ const About = () => {
         </section>
 
         <section className="mt-12">
-          <h3 className="text-2xl font-semibold">{t("about.team.title")}</h3>
+          <h2 className="text-2xl font-semibold">{t("about.team.title")}</h2>
           <p className="mt-3 text-gray-600 dark:text-gray-300">
             {t("about.team.content")}
           </p>
@@ -86,13 +87,16 @@ const About = () => {
         </section>
 
         <section className="mt-12 text-center">
-          <h4 className="text-xl font-semibold">{t("about.cta.title")}</h4>
-          <button className="mt-4 rounded-md bg-indigo-600 hover:bg-indigo-700 dark:bg-green-600 dark:hover:bg-green-700 px-4 py-2 text-white hover-themed transition transform hover:-translate-y-0.5 hover:scale-105">
+          <h2 className="text-xl font-semibold">{t("about.cta.title")}</h2>
+          <Link
+            to="/register"
+            className="mt-4 inline-block rounded-md bg-indigo-600 hover:bg-indigo-700 dark:bg-green-700 dark:hover:bg-green-800 px-4 py-2 text-white hover-themed transition transform hover:-translate-y-0.5 hover:scale-105"
+          >
             {t("about.cta.button")}
-          </button>
+          </Link>
         </section>
       </div>
-    </main>
+    </div>
   );
 };
 

@@ -1,0 +1,31 @@
+info:
+  name: Get Account Balance
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseURL}}/api/accounts/{{aliceAccountId}}"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.balance
+      operator: eq
+      value: "397450"
+    - expression: res.body.data.pendingTransfers
+      operator: eq
+      value: "1"
+
+docs: |-
+  The large transfer is already debited (held) and counted as pending, which
+  keeps the account from being closed until an admin reviews it.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

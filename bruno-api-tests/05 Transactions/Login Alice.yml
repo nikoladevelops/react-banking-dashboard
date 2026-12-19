@@ -1,0 +1,39 @@
+info:
+  name: Login Alice
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "{{aliceUsername}}",
+        "password": "{{userPassword}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("sets httpOnly session cookies", () => {
+          const cookies = res.getHeader("set-cookie").join(";");
+          expect(cookies).to.contain("access_token=");
+          expect(cookies).to.contain("HttpOnly");
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.role
+      operator: eq
+      value: "user"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

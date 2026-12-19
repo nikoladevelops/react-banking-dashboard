@@ -1,169 +1,92 @@
-import { type Response } from "express";
+import type { Response } from "express";
+import { currentUser } from "../middleware/auth.js";
+import { toUserResponse } from "../mappers/userMapper.js";
 import * as userService from "../services/userService.js";
 import { successResponse } from "../utils/response.js";
-import type { IUser } from "../models/User.js";
-import type UserResponseDTO from "../dtos/user/UserResponseDTO.js";
-import { BadRequestError, UnauthorizedError } from "../utils/errors.js";
-import { ErrorKeys } from "../constants/errorKeys.js";
-import type { UserSearchFiltersDTO } from "../dtos/user/UserSearchFiltersDTO.js";
-import { Role } from "../enums/role.enum.js";
-import type { AuthRequest } from "../middleware/auth.js";
-import { getAuthenticatedUser } from "../utils/authHelpers.js";
+import type {
+  AdminCreateUserInput,
+  AdminUpdateUserInput,
+  UserSearchQuery,
+} from "../validation/user.schemas.js";
+import { withValidatedQuery, type ValidatedRequest } from "./http.js";
 
-function toUserResponseDTO(user: IUser): UserResponseDTO {
-  const dto: UserResponseDTO = {
-    id: user._id.toString(),
-    username: user.username,
-    role: user.role,
-    isBlocked: user.isBlocked,
-    egn: user.egn,
+type IdParams = { id: string };
+type UsernameParams = { username: string };
 
-    email: user.email,
-    fullNameLatin: user.fullNameLatin,
-    fullNameCyrillic: user.fullNameCyrillic,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt,
-  };
-
-  if (user.identityDoc) {
-    dto.identityDoc = user.identityDoc;
-  }
-
-  return dto;
-}
-
-export const getAllUsers = async (req: AuthRequest, res: Response) => {
-  const {
-    username,
-    email,
-    egn,
-    fullNameCyrillic,
-    fullNameLatin,
-    role,
-    isBlocked,
-  } = req.query;
-
-  const filters: UserSearchFiltersDTO = {};
-
-  if (username) {
-    filters.username = username as string;
-  }
-
-  if (email) {
-    filters.email = email as string;
-  }
-
-  if (egn) {
-    filters.egn = egn as string;
-  }
-
-  if (fullNameCyrillic) {
-    filters.fullNameCyrillic = fullNameCyrillic as string;
-  }
-
-  if (fullNameLatin) {
-    filters.fullNameLatin = fullNameLatin as string;
-  }
-
-  if (role) {
-    if (Object.values(Role).includes(role as Role)) {
-      filters.role = role as Role;
-    }
-  }
-
-  if (isBlocked === "true") {
-    filters.isBlocked = true;
-  } else if (isBlocked === "false") {
-    filters.isBlocked = false;
-  }
-
-  const users = await userService.findUsers(filters);
-  res.status(200).json(successResponse(users.map(toUserResponseDTO)));
-};
+export const searchUsers = withValidatedQuery<UserSearchQuery>(
+  async (req, res) => {
+    const { items, total, page } = await userService.searchUsers(req.query);
+    res
+      .status(200)
+      .json(successResponse(items.map(toUserResponse), { ...page, total }));
+  },
+);
 
 export const getUserById = async (
-  req: AuthRequest<{ id: string }>,
+  req: ValidatedRequest<IdParams>,
   res: Response,
 ) => {
-  const actor = getAuthenticatedUser(req);
-
-  const isOwner = actor.id === req.params.id;
-  const isAdmin = actor.role === Role.ADMIN;
-
-  if (!isOwner && !isAdmin) {
-    throw new UnauthorizedError(
-      "You are not authorized to perform this action.",
-      ErrorKeys.auth.forbiddenAccessToResource,
-    );
-  }
-
-  const user = await userService.getUserByIdOrThrow(req.params.id);
-  res.status(200).json(successResponse(toUserResponseDTO(user)));
+  const user = await userService.getVisibleUser(
+    currentUser(req),
+    req.params.id,
+  );
+  res.status(200).json(successResponse(toUserResponse(user)));
 };
 
 export const getUserByUsername = async (
-  req: AuthRequest<{ username: string }>,
+  req: ValidatedRequest<UsernameParams>,
   res: Response,
 ) => {
   const user = await userService.getUserByUsernameOrThrow(req.params.username);
-
-  res.status(200).json(successResponse(toUserResponseDTO(user)));
+  res.status(200).json(successResponse(toUserResponse(user)));
 };
 
-export const createUser = async (req: AuthRequest, res: Response) => {
-  const { password, confirmPassword, ...userData } = req.body;
-
-  if (password !== confirmPassword) {
-    throw new BadRequestError(
-      "Passwords do not match",
-      ErrorKeys.auth.passwordsDoNotMatch,
-    );
-  }
-
-  const user = await userService.createUser({ ...userData, password });
-
-  res.status(201).json(successResponse(toUserResponseDTO(user)));
+export const createUser = async (
+  req: ValidatedRequest<object, AdminCreateUserInput>,
+  res: Response,
+) => {
+  const user = await userService.adminCreateUser(currentUser(req), req.body);
+  res.status(201).json(successResponse(toUserResponse(user)));
 };
 
 export const updateUser = async (
-  req: AuthRequest<{ id: string }>,
+  req: ValidatedRequest<IdParams, AdminUpdateUserInput>,
   res: Response,
 ) => {
-  const user = await userService.updateUser(req.params.id, req.body);
-  res.status(200).json(successResponse(toUserResponseDTO(user)));
+  const user = await userService.updateUser(
+    currentUser(req),
+    req.params.id,
+    req.body,
+  );
+  res.status(200).json(successResponse(toUserResponse(user)));
 };
 
 export const deleteUser = async (
-  req: AuthRequest<{ id: string }>,
+  req: ValidatedRequest<IdParams>,
   res: Response,
 ) => {
-  const user = await userService.deleteUser(req.params.id);
-  res.status(200).json(successResponse(toUserResponseDTO(user)));
+  const user = await userService.deleteUser(currentUser(req), req.params.id);
+  res.status(200).json(successResponse(toUserResponse(user)));
 };
 
 export const blockUserByUsername = async (
-  req: AuthRequest<{ username: string }>,
+  req: ValidatedRequest<UsernameParams>,
   res: Response,
 ) => {
-  const actor = getAuthenticatedUser(req);
-
   const user = await userService.blockUserByUsername(
-    actor,
+    currentUser(req),
     req.params.username,
   );
-  res.status(200).json(successResponse(toUserResponseDTO(user)));
+  res.status(200).json(successResponse(toUserResponse(user)));
 };
 
 export const unblockUserByUsername = async (
-  req: AuthRequest<{ username: string }>,
+  req: ValidatedRequest<UsernameParams>,
   res: Response,
 ) => {
-  const actor = getAuthenticatedUser(req);
-
   const user = await userService.unblockUserByUsername(
-    actor,
+    currentUser(req),
     req.params.username,
   );
-
-  res.status(200).json(successResponse(toUserResponseDTO(user)));
+  res.status(200).json(successResponse(toUserResponse(user)));
 };

@@ -1,0 +1,32 @@
+info:
+  name: Search Users
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{baseURL}}/api/users?username={{aliceUsername}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("masks the EGN", () => {
+          const user = res.getBody().data[0];
+          expect(user.egnMasked).to.match(/^•+\d{4}$/);
+          expect(JSON.stringify(user)).to.not.contain(bru.getVar("aliceEgn"));
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.meta.total
+      operator: eq
+      value: "1"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

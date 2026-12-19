@@ -1,0 +1,38 @@
+info:
+  name: Register Duplicate Username
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+        "username": "{{aliceUsername}}",
+        "password": "{{userPassword}}",
+        "confirmPassword": "{{userPassword}}",
+        "email": "other.{{aliceEmail}}",
+        "egn": "0000000001",
+        "fullNameCyrillic": "Алиса Петрова",
+        "fullNameLatin": "Alice Petrova",
+        "phone": "+359888123456",
+        "address": "1 Vitosha Blvd, Sofia"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.errorCode
+      operator: eq
+      value: "auth.usernameAlreadyTaken"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

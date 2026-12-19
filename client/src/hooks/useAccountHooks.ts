@@ -1,67 +1,65 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import api from "../api/axiosInstance";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { getPage, send } from "../api/http";
+import type { Account } from "../types/api";
+import type { AccountType, Currency } from "../types/enums";
 
-export interface Account {
-  id: string;
-  accountNumber: string;
-  name: string;
-  type: string;
-  currency: string;
-  balance: number; // in cents
-  status: string;
-  owner: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export const useAccounts = (limit: number = 5, offset: number = 0) => {
-  return useQuery({
-    queryKey: ["accounts", { limit, offset }],
-    queryFn: async () => {
-      const res = await api.get(`/accounts?limit=${limit}&offset=${offset}`);
-      return res.data.data as Account[];
-    },
-  });
+export const accountKeys = {
+  all: ["accounts"] as const,
+  page: (limit: number, offset: number, includeClosed: boolean) =>
+    ["accounts", "page", { limit, offset, includeClosed }] as const,
+  everything: ["accounts", "everything"] as const,
 };
+
+export const useAccounts = (limit = 4, offset = 0, includeClosed = false) =>
+  useQuery({
+    queryKey: accountKeys.page(limit, offset, includeClosed),
+    queryFn: () =>
+      getPage<Account>("/accounts", { limit, offset, includeClosed }),
+    placeholderData: keepPreviousData,
+  });
+
+/** Every open account of the user (the API allows at most 10). */
+export const useAllAccounts = () =>
+  useQuery({
+    queryKey: accountKeys.everything,
+    queryFn: async () =>
+      (await getPage<Account>("/accounts", { limit: 100 })).items,
+  });
 
 export const useCreateAccount = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: {
       name: string;
-      type: string;
-      currency: string;
-      initialDeposit?: number;
-    }) => api.post("/accounts", data).then((res) => res.data.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-    },
+      type: AccountType;
+      currency: Currency;
+    }) => send<Account>("post", "/accounts", data),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: accountKeys.all }),
   });
 };
 
-export const useUpdateAccount = () => {
+export const useRenameAccount = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      updates,
-    }: {
-      id: string;
-      updates: { name?: string; status?: string };
-    }) => api.patch(`/accounts/${id}`, updates).then((res) => res.data.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-    },
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      send<Account>("patch", `/accounts/${id}`, { name }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: accountKeys.all }),
   });
 };
 
-export const useDeleteAccount = () => {
+/** Accounts are closed, never deleted, so their history stays readable. */
+export const useCloseAccount = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      api.delete(`/accounts/${id}`).then((res) => res.data.data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-    },
+    mutationFn: (id: string) => send<Account>("delete", `/accounts/${id}`),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: accountKeys.all }),
   });
 };

@@ -1,0 +1,32 @@
+info:
+  name: Refresh
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseURL}}/api/auth/refresh"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("rotates both tokens", () => {
+          const cookies = res.getHeader("set-cookie").join(";");
+          expect(cookies).to.contain("access_token=");
+          expect(cookies).to.contain("refresh_token=");
+        });
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.username
+      operator: eq
+      value: "{{aliceUsername}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

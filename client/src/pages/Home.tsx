@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router";
 import {
   ShieldIcon,
   LightningIcon,
@@ -15,29 +16,22 @@ import CardMock from "../components/CardMock";
 
 export default function Home() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
-  const [status, setStatus] = useState<
-    "idle" | "loading" | "success" | "error"
-  >("idle");
+  const [invalid, setInvalid] = useState(false);
 
+  // Starts registration with the email already filled in.
   function handleSignup(e: React.FormEvent) {
     e.preventDefault();
-    setStatus("loading");
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailRegex.test(email)) {
-      setStatus("error");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setInvalid(true);
       return;
     }
-
-    setTimeout(() => {
-      setStatus("success");
-      setEmail("");
-    }, 700);
+    navigate("/register", { state: { email: email.trim() } });
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 text-gray-800 dark:bg-custom-dark dark:text-gray-200">
+    <div className="min-h-screen bg-gray-50 text-gray-800 dark:bg-custom-dark dark:text-gray-200">
       {/* Hero */}
       <section className="relative overflow-hidden bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white dark:bg-custom-dark dark:text-white">
         <div className="mx-auto max-w-7xl px-6 py-16 md:py-20 lg:py-24">
@@ -56,23 +50,24 @@ export default function Home() {
               </p>
 
               <div className="mt-8 flex flex-col sm:flex-row gap-3">
-                <a
-                  href="#accounts"
+                <Link
+                  to="/register"
                   className="inline-flex items-center justify-center rounded-md bg-white dark:bg-custom-dark text-indigo-600 dark:text-green-400 px-5 py-3 font-medium shadow-sm hover:opacity-95 hover-themed transition transform hover:-translate-y-0.5 hover:scale-105"
                 >
                   {t("home.hero.ctaStart")}
-                </a>
+                </Link>
 
-                <a
-                  href="#learn"
+                <Link
+                  to="/about"
                   className="inline-flex items-center justify-center rounded-md bg-white/20 dark:bg-custom-dark text-white px-5 py-3 font-medium hover:bg-white/25 hover-themed transition transform hover:-translate-y-0.5 hover:scale-105"
                 >
                   {t("home.hero.ctaLearn")}
-                </a>
+                </Link>
               </div>
 
               <form
                 onSubmit={handleSignup}
+                noValidate
                 className="mt-8 flex max-w-md gap-2"
               >
                 <label htmlFor="email" className="sr-only">
@@ -82,29 +77,26 @@ export default function Home() {
                   id="email"
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setInvalid(false);
+                  }}
+                  aria-invalid={invalid || undefined}
+                  autoComplete="email"
                   placeholder={t("home.signup.placeholder")}
                   className="w-full rounded-md border-0 px-4 py-3 text-gray-800 focus:outline-none dark:text-gray-200"
                 />
                 <button
                   type="submit"
-                  className="rounded-md bg-indigo-700 hover:bg-indigo-800 dark:bg-green-600 dark:hover:bg-green-700 px-4 py-2 font-semibold hover-themed transition transform hover:-translate-y-0.5 hover:scale-105 disabled:opacity-60"
-                  disabled={status === "loading"}
+                  className="rounded-md bg-indigo-700 hover:bg-indigo-800 dark:bg-green-700 dark:hover:bg-green-800 px-4 py-2 font-semibold hover-themed transition transform hover:-translate-y-0.5 hover:scale-105 disabled:opacity-60"
                 >
-                  {status === "loading"
-                    ? t("home.signup.signing")
-                    : t("home.signup.notify")}
+                  {t("home.signup.notify")}
                 </button>
               </form>
 
               <div className="mt-3 text-sm">
-                {status === "success" && (
-                  <span className="text-green-200">
-                    {t("home.signup.success")}
-                  </span>
-                )}
-                {status === "error" && (
-                  <span className="text-yellow-200">
+                {invalid && (
+                  <span role="alert" className="text-yellow-200">
                     {t("home.signup.error")}
                   </span>
                 )}
@@ -290,31 +282,31 @@ export default function Home() {
           </div>
 
           <div className="flex justify-center">
-            <div className="w-full max-w-md">
+            <div className="w-full max-w-md" aria-hidden="true">
               <div className="w-full rounded-3xl border bg-white dark:bg-custom-dark dark:text-gray-200 p-4 shadow-lg">
                 <div className="h-56 rounded-lg bg-gradient-to-b from-indigo-50 to-white dark:bg-custom-dark p-4">
                   <div className="flex items-center justify-between">
                     <div className="text-sm font-medium">{t("brand.name")}</div>
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-gray-500 dark:text-gray-400">
                       {t("home.mobile.accountType")}
                     </div>
                   </div>
 
                   <div className="mt-6">
                     <div className="text-2xl font-bold">$12,348.23</div>
-                    <div className="mt-2 flex items-center gap-2 text-sm text-gray-500">
+                    <div className="mt-2 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
                       <span className="inline-block h-2 w-2 rounded-full bg-green-400" />{" "}
                       {t("home.mobile.available")}
                     </div>
                   </div>
 
                   <div className="mt-6 flex gap-3">
-                    <button className="flex-1 rounded-md bg-indigo-600 hover:bg-indigo-700 dark:bg-green-600 dark:hover:bg-green-700 px-3 py-2 text-white hover-themed transition transform hover:-translate-y-0.5 hover:scale-105">
+                    <span className="flex-1 rounded-md bg-indigo-600 px-3 py-2 text-center text-white dark:bg-green-700">
                       {t("home.mobile.send")}
-                    </button>
-                    <button className="flex-1 rounded-md border px-3 py-2 hover-themed dark:bg-custom-dark dark:text-gray-200">
+                    </span>
+                    <span className="flex-1 rounded-md border px-3 py-2 text-center dark:bg-custom-dark dark:text-gray-200">
                       {t("home.mobile.receive")}
-                    </button>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -346,6 +338,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
