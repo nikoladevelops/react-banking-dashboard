@@ -10,6 +10,7 @@ export const ErrorKeys = {
     usernameAlreadyTaken: "auth.usernameAlreadyTaken",
     tokenMissing: "auth.tokenMissing",
     tokenInvalid: "auth.tokenInvalid",
+    sessionEnded: "auth.sessionEnded",
     tokenExpired: "auth.tokenExpired",
     refreshTokenInvalid: "auth.refreshTokenInvalid",
     refreshTokenReused: "auth.refreshTokenReused",

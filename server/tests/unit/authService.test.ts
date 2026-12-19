@@ -129,7 +129,7 @@ describe("authService.login", () => {
     });
     expect(result.tokens.accessToken).toBe("access");
     expect(repo.clearLoginFailures).toHaveBeenCalledWith(user._id);
-    expect(tokenService.issueTokens).toHaveBeenCalledWith(user._id, {
+    expect(tokenService.issueTokens).toHaveBeenCalledWith(user, {
       ip: "1.2.3.4",
     });
   });

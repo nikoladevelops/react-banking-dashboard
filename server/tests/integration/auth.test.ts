@@ -254,6 +254,41 @@ describe("session lifecycle", () => {
     expect(me.body.errorCode).toBe(ErrorKeys.auth.accountBlocked);
     await agent.post("/api/auth/refresh").expect(401);
   });
+
+  // A block is often the answer to a stolen session: unblocking the account
+  // must not hand that session back. The user signs in again instead.
+  it("an unblock does not bring back the sessions the block ended", async () => {
+    const { agent, body } = await signUp(app);
+    const { agent: admin } = await signInAdmin(app);
+    await admin.patch(`/api/users/block/${body.username}`).expect(200);
+    await admin.patch(`/api/users/unblock/${body.username}`).expect(200);
+
+    const me = await agent.get("/api/auth/me");
+    expect(me.status).toBe(401);
+    expect(me.body.errorCode).toBe(ErrorKeys.auth.sessionEnded);
+    await agent.post("/api/auth/refresh").expect(401);
+
+    const fresh = request.agent(app);
+    await fresh
+      .post("/api/auth/login")
+      .send({ username: body.username, password: PASSWORD })
+      .expect(200);
+    await fresh.get("/api/auth/me").expect(200);
+  });
+});
+
+describe("refresh tokens stored while sessions were ending", () => {
+  // A refresh that runs at the same moment as a block (or a password change)
+  // can store its new refresh token just after the "revoke all" committed.
+  // Bumping the session version without revoking stands in for that token.
+  it("cannot outlive the block, even after an unblock", async () => {
+    const { agent, user } = await signUp(app);
+    await User.updateOne({ _id: user.id }, { $inc: { sessionVersion: 1 } });
+
+    const res = await agent.post("/api/auth/refresh");
+    expect(res.status).toBe(401);
+    expect(res.body.errorCode).toBe(ErrorKeys.auth.refreshTokenInvalid);
+  });
 });
 
 describe("change password", () => {
@@ -286,6 +321,8 @@ describe("change password", () => {
       .expect(200);
 
     await agent.get("/api/auth/me").expect(200); // this session keeps working
+    await agent.post("/api/auth/refresh").expect(200); // and can refresh
+    await agent.get("/api/auth/me").expect(200);
     await otherDevice.post("/api/auth/refresh").expect(401);
     await request(app)
       .post("/api/auth/login")

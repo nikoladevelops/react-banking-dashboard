@@ -23,6 +23,12 @@ describe("access tokens", () => {
     expect(verifyAccessToken(signAccessToken("abc123")).sub).toBe("abc123");
   });
 
+  it("carries the session version; tokens from before versions count as 0", () => {
+    expect(verifyAccessToken(signAccessToken("u1", 3)).sv).toBe(3);
+    const legacy = jwt.sign({}, secret, { subject: "u1", expiresIn: 60 });
+    expect(verifyAccessToken(legacy).sv).toBe(0);
+  });
+
   it("reports expiry separately, so the client knows to refresh", () => {
     const expired = jwt.sign({}, secret, { subject: "u1", expiresIn: -10 });
     expectKey(() => verifyAccessToken(expired), ErrorKeys.auth.tokenExpired);

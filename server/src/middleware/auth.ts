@@ -16,7 +16,7 @@ async function authenticate(req: Request): Promise<UserContext> {
     );
   }
 
-  const { sub, iat } = verifyAccessToken(token);
+  const { sub, iat, sv } = verifyAccessToken(token);
 
   // Loaded on every request so that blocking a user or changing their role
   // takes effect immediately, not when their token expires.
@@ -39,6 +39,15 @@ async function authenticate(req: Request): Promise<UserContext> {
     throw new UnauthorizedError(
       "Token issued before the password changed",
       ErrorKeys.auth.tokenInvalid,
+    );
+  }
+
+  // A block ends every session for good: tokens issued before it stay
+  // refused after an unblock, and the user signs in again.
+  if (sv !== (user.sessionVersion ?? 0)) {
+    throw new UnauthorizedError(
+      "Session ended by an administrator",
+      ErrorKeys.auth.sessionEnded,
     );
   }
 

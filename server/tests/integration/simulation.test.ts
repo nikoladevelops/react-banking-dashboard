@@ -26,7 +26,13 @@ import Account from "../../src/models/Account.js";
 import AuditLog from "../../src/models/AuditLog.js";
 import Transaction from "../../src/models/Transaction.js";
 import { transactionStats } from "../../src/utils/db.js";
-import { signInAdmin, signUp, testApp, type Agent } from "../helpers/api.js";
+import {
+  PASSWORD,
+  signInAdmin,
+  signUp,
+  testApp,
+  type Agent,
+} from "../helpers/api.js";
 import { useTestDatabase } from "../helpers/db.js";
 import { expectMoneyInvariants } from "../helpers/invariants.js";
 
@@ -140,6 +146,9 @@ const T = ErrorKeys.transactions;
 const A = ErrorKeys.accounts;
 const U = ErrorKeys.users;
 const blocked = ErrorKeys.auth.accountBlocked;
+// A block ends the customer's session for good; after an unblock their old
+// session is refused until they sign in again (which they then do).
+const ended = ErrorKeys.auth.sessionEnded;
 const busy = ErrorKeys.server.busy;
 
 /** Every (status, errorCode) each operation may answer with. */
@@ -153,6 +162,7 @@ const ALLOWED: Record<Op, Record<number, readonly (string | undefined)[]>> = {
       T.currencyConversionImpossible,
       A.balanceLimitReached,
     ],
+    401: [ended],
     403: [blocked],
     422: [T.idempotencyKeyReused], // deliberate changed replays only
     503: [busy],
@@ -171,7 +181,7 @@ const ALLOWED: Record<Op, Record<number, readonly (string | undefined)[]>> = {
   reject: { 200: [undefined], 400: [T.notPending], 503: [busy] },
   openAccount: {
     201: [undefined],
-    401: [ErrorKeys.auth.tokenInvalid], // a deleted applicant
+    401: [ErrorKeys.auth.tokenInvalid, ended], // tokenInvalid: a deleted applicant
     403: [blocked],
     409: [A.limitReached],
     503: [busy],
@@ -179,11 +189,17 @@ const ALLOWED: Record<Op, Record<number, readonly (string | undefined)[]>> = {
   closeAccount: {
     200: [undefined],
     400: [A.alreadyClosed, A.notActive, A.cannotDeleteNonZero],
+    401: [ended],
     403: [blocked],
     409: [A.hasPendingTransfers],
     503: [busy],
   },
-  rename: { 200: [undefined], 400: [A.alreadyClosed], 403: [blocked] },
+  rename: {
+    200: [undefined],
+    400: [A.alreadyClosed],
+    401: [ended],
+    403: [blocked],
+  },
   setStatus: { 200: [undefined], 400: [A.alreadyClosed], 503: [busy] },
   block: { 200: [undefined], 400: [U.userAlreadyBlocked], 503: [busy] },
   unblock: { 200: [undefined], 400: [U.userAlreadyActive], 503: [busy] },
@@ -194,7 +210,7 @@ const ALLOWED: Record<Op, Record<number, readonly (string | undefined)[]>> = {
     503: [busy],
   },
   reconcile: { 200: [undefined] },
-  read: { 200: [undefined], 403: [blocked] },
+  read: { 200: [undefined], 401: [ended], 403: [blocked] },
 };
 
 const decimal = (amountCents: number) => (amountCents / 100).toFixed(2);
@@ -242,6 +258,16 @@ class Simulation {
     const isMoney = ["transfer", "deposit", "approve", "reject"].includes(op);
     if (isMoney && res.status < 300) outcome.tx = body.data as TxView;
     this.outcomes.push(outcome);
+    if (body.errorCode === ended) {
+      // As a real customer would: sign in again. While still blocked this
+      // fails, and the next request ends up here again.
+      const person = [...this.customers, ...this.applicants].find(
+        (p) => p.name === actor,
+      );
+      await person?.agent
+        .post("/api/auth/login")
+        .send({ username: person.username, password: PASSWORD });
+    }
     return { outcome, data: body.data };
   }
 
