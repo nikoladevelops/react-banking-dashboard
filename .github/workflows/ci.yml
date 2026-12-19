@@ -89,6 +89,15 @@ jobs:
           npm ci
           export SEED_ADMIN_PASSWORD="$(grep '^SEED_ADMIN_PASSWORD=' ../.env | cut -d= -f2-)"
           npm run test:ci -- --env-var baseURL=http://localhost:8080
+      - name: Simulate customers and admins at once, then check every cent
+        # The collection above ran with the real rate limits; this load comes
+        # from one address, so the limits are raised for it.
+        run: |
+          RATE_LIMIT_AUTH_MAX=5000 RATE_LIMIT_API_MAX=500000 docker compose up -d --wait api
+          # nginx finds the recreated API within 10 s (it re-resolves the name).
+          timeout 60 sh -c 'until curl -sf http://localhost:8080/api/ready > /dev/null; do sleep 1; done'
+          export SEED_ADMIN_PASSWORD="$(grep '^SEED_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+          CUSTOMERS=30 ROUNDS=24 node tools/simulate-customers.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:
