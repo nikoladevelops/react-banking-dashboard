@@ -10,6 +10,14 @@ export interface AccessTokenPayload {
   sub: string;
   /** Issued at, in seconds since the epoch. */
   iat: number;
+  /** The user's session version when the token was issued (see User). */
+  sv: number;
+}
+
+/** What a token is issued for: the user and their current session version. */
+export interface TokenSubject {
+  _id: Types.ObjectId;
+  sessionVersion?: number | undefined;
 }
 
 export interface IssuedTokens {
@@ -31,8 +39,8 @@ const REUSE_GRACE_MS = 10_000;
 
 const ALGORITHM = "HS256";
 
-export function signAccessToken(userId: string): string {
-  return jwt.sign({}, env().JWT_SECRET, {
+export function signAccessToken(userId: string, sessionVersion = 0): string {
+  return jwt.sign({ sv: sessionVersion }, env().JWT_SECRET, {
     algorithm: ALGORITHM,
     subject: userId,
     expiresIn: env().ACCESS_TOKEN_TTL_SECONDS,
@@ -54,7 +62,9 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
         ErrorKeys.auth.tokenInvalid,
       );
     }
-    return { sub: decoded.sub, iat: decoded.iat };
+    // Tokens signed before session versions existed carry none: version 0.
+    const sv = typeof decoded.sv === "number" ? decoded.sv : 0;
+    return { sub: decoded.sub, iat: decoded.iat, sv };
   } catch (err) {
     if (err instanceof jwt.TokenExpiredError) {
       throw new UnauthorizedError("Token expired", ErrorKeys.auth.tokenExpired);
@@ -83,11 +93,13 @@ async function storeRefreshToken(
   familyId: string,
   token: string,
   client: ClientInfo,
+  sessionVersion: number,
 ): Promise<void> {
   await refreshTokenRepository.create({
     user: userId,
     tokenHash: hashToken(token),
     familyId,
+    sessionVersion,
     expiresAt: refreshExpiry(),
     ...(client.userAgent ? { userAgent: client.userAgent.slice(0, 300) } : {}),
     ...(client.ip ? { ip: client.ip.slice(0, 64) } : {}),
@@ -96,12 +108,21 @@ async function storeRefreshToken(
 
 /** Starts a new session (a new refresh token family). */
 export async function issueTokens(
-  userId: Types.ObjectId,
+  user: TokenSubject,
   client: ClientInfo,
 ): Promise<IssuedTokens> {
   const refreshToken = newRefreshToken();
-  await storeRefreshToken(userId, randomUUID(), refreshToken, client);
-  return { accessToken: signAccessToken(userId.toString()), refreshToken };
+  await storeRefreshToken(
+    user._id,
+    randomUUID(),
+    refreshToken,
+    client,
+    user.sessionVersion ?? 0,
+  );
+  return {
+    accessToken: signAccessToken(user._id.toString(), user.sessionVersion),
+    refreshToken,
+  };
 }
 
 /**
@@ -111,7 +132,8 @@ export async function issueTokens(
 export async function rotateRefreshToken(
   presented: string,
   client: ClientInfo,
-  isUserAllowed: (userId: Types.ObjectId) => Promise<boolean>,
+  /** The user's current session version, or null if they may not sign in. */
+  sessionVersionOf: (userId: Types.ObjectId) => Promise<number | null>,
 ): Promise<IssuedTokens & { userId: Types.ObjectId }> {
   const presentedHash = hashToken(presented);
   const nextToken = newRefreshToken();
@@ -151,7 +173,13 @@ export async function rotateRefreshToken(
     );
   }
 
-  if (!(await isUserAllowed(consumed.user))) {
+  const sessionVersion = await sessionVersionOf(consumed.user);
+  // Null: blocked or deleted. A different version: the token belongs to
+  // sessions a block or password change ended.
+  if (
+    sessionVersion === null ||
+    (consumed.sessionVersion ?? 0) !== sessionVersion
+  ) {
     await refreshTokenRepository.revokeFamily(consumed.familyId);
     throw new UnauthorizedError(
       "User can no longer sign in",
@@ -159,10 +187,16 @@ export async function rotateRefreshToken(
     );
   }
 
-  await storeRefreshToken(consumed.user, consumed.familyId, nextToken, client);
+  await storeRefreshToken(
+    consumed.user,
+    consumed.familyId,
+    nextToken,
+    client,
+    sessionVersion,
+  );
   return {
     userId: consumed.user,
-    accessToken: signAccessToken(consumed.user.toString()),
+    accessToken: signAccessToken(consumed.user.toString(), sessionVersion),
     refreshToken: nextToken,
   };
 }

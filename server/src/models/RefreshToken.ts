@@ -15,6 +15,12 @@ export interface IRefreshToken {
   expiresAt: Date;
   revokedAt?: Date;
   replacedByHash?: string;
+  /**
+   * The user's session version when this token was issued. A token from an
+   * older version is refused: this catches one stored by a refresh that ran
+   * at the same moment as a block or password change. Missing counts as 0.
+   */
+  sessionVersion?: number;
   userAgent?: string;
   ip?: string;
   createdAt: Date;
@@ -34,6 +40,7 @@ const refreshTokenSchema = new Schema<IRefreshToken>(
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date },
     replacedByHash: { type: String },
+    sessionVersion: { type: Number, default: 0 },
     userAgent: { type: String, maxlength: 300 },
     ip: { type: String, maxlength: 64 },
   },

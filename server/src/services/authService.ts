@@ -42,7 +42,7 @@ export async function register(
   client: ClientInfo,
 ): Promise<AuthResult> {
   const user = await userService.createUser({ ...input, role: Role.USER });
-  const tokens = await tokenService.issueTokens(user._id, client);
+  const tokens = await tokenService.issueTokens(user, client);
   return { user, tokens };
 }
 
@@ -99,7 +99,7 @@ export async function login(
     );
   }
 
-  const tokens = await tokenService.issueTokens(user._id, client);
+  const tokens = await tokenService.issueTokens(user, client);
   return {
     user: { _id: user._id, username: user.username, role: user.role },
     tokens,
@@ -121,7 +121,7 @@ export async function refresh(
     client,
     async (userId) => {
       const user = await userRepository.findById(userId);
-      return user !== null && !user.isBlocked;
+      return user && !user.isBlocked ? (user.sessionVersion ?? 0) : null;
     },
   );
   const user = await userService.getUserByIdOrThrow(rotated.userId);
@@ -165,9 +165,15 @@ export async function changePassword(
   // The new password and the end of every existing session commit together:
   // a stolen session cannot survive the password change that was meant to end it.
   // (Access tokens issued before the change are refused too: see middleware/auth.ts.)
-  await runInTransaction(async (session) => {
-    await userRepository.setPassword(user._id, passwordHash, session);
+  const sessionVersion = await runInTransaction(async (session) => {
+    const version = await userRepository.setPassword(
+      user._id,
+      passwordHash,
+      session,
+    );
     await refreshTokenRepository.revokeAllForUser(user._id, session);
+    return version;
   });
-  return tokenService.issueTokens(user._id, client);
+  // This device continues under the new version; every other one is refused.
+  return tokenService.issueTokens({ _id: user._id, sessionVersion }, client);
 }

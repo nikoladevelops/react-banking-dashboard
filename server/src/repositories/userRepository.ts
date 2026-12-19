@@ -151,7 +151,10 @@ class UserRepository {
   ): Promise<IUser | null> {
     return User.findOneAndUpdate(
       { _id: id, isBlocked: !isBlocked },
-      { $set: { isBlocked } },
+      // A block also invalidates every access token issued so far.
+      isBlocked
+        ? { $set: { isBlocked }, $inc: { sessionVersion: 1 } }
+        : { $set: { isBlocked } },
       { returnDocument: "after", session },
     ).lean<IUser>();
   }
@@ -213,16 +216,21 @@ class UserRepository {
     ).lean<IUser>();
   }
 
+  /** Sets the password and ends every session; returns the new session version. */
   async setPassword(
     id: Types.ObjectId,
     passwordHash: string,
     session: ClientSession,
-  ): Promise<void> {
-    await User.updateOne(
+  ): Promise<number> {
+    const updated = await User.findOneAndUpdate(
       { _id: id },
-      { $set: { password: passwordHash, passwordChangedAt: new Date() } },
-      { session },
-    );
+      {
+        $set: { password: passwordHash, passwordChangedAt: new Date() },
+        $inc: { sessionVersion: 1 },
+      },
+      { returnDocument: "after", projection: { sessionVersion: 1 }, session },
+    ).lean<Pick<IUser, "sessionVersion">>();
+    return updated?.sessionVersion ?? 0;
   }
 
   async clearLoginFailures(id: Types.ObjectId): Promise<void> {

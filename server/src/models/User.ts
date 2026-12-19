@@ -29,6 +29,12 @@ export interface IUser {
   failedLoginAttempts: number;
   lockUntil?: Date;
   passwordChangedAt?: Date;
+  /**
+   * Stamped into every access and refresh token. A block or a password change
+   * increments it, so tokens issued before stay refused (also after an
+   * unblock). A missing value (users from before this field) counts as 0.
+   */
+  sessionVersion?: number;
 
   /**
    * Bumped inside the transaction that opens an account for this user. The
@@ -76,6 +82,7 @@ const userSchema = new Schema<IUser>(
     failedLoginAttempts: { type: Number, default: 0 },
     lockUntil: { type: Date },
     passwordChangedAt: { type: Date },
+    sessionVersion: { type: Number, default: 0 },
     accountsRevision: { type: Number, default: 0 },
   },
   { timestamps: true },
