@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import NavLogo from "./NavLogo.js";
 import NavLinks from "./NavLinks.js";
 import NavAuth from "./NavAuth.js";
@@ -9,6 +10,7 @@ import { useUIStore } from "../../uiStore.js";
 export default function NavBar() {
   const isMainNavOpen = useUIStore((state) => state.isMainNavOpen);
   const toggleMainNav = useUIStore((state) => state.toggleMainNav);
+  const { t } = useTranslation();
 
   return (
     <>
@@ -20,7 +22,7 @@ export default function NavBar() {
             type="button"
             onClick={toggleMainNav}
             aria-expanded={isMainNavOpen}
-            aria-label="Menu"
+            aria-label={t("nav.menu")}
             className="2xl:hidden hover-themed"
           >
             {isMainNavOpen ? (

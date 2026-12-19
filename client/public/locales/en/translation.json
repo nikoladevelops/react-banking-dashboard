@@ -13,7 +13,8 @@
     "logout": "Logout",
     "register": "Register",
     "login": "Login",
-    "adminDashboard": "Admin"
+    "adminDashboard": "Admin",
+    "menu": "Menu"
   },
   "reg-form": {
     "register": "Register",
@@ -65,7 +66,8 @@
     "actions": "Actions",
     "optional": "optional",
     "ok": "OK",
-    "pagination": "Pages"
+    "pagination": "Pages",
+    "copyFailed": "Could not copy. Select the text and copy it instead."
   },
   "dashboard": {
     "accounts": {
@@ -212,7 +214,8 @@
       "tooManyAttempts": "Too many attempts from your network. Please wait a few minutes.",
       "currentPasswordIncorrect": "Current password is incorrect",
       "newPasswordSameAsOld": "The new password must be different from the current one",
-      "identityDocInvalid": "5-20 letters or digits"
+      "identityDocInvalid": "5-20 letters or digits",
+      "sessionEnded": "Your session was ended by the bank. Please sign in again."
     },
     "users": {
       "userNotFound": "User not found",
@@ -433,8 +436,8 @@
       "content": "A small team of engineers, designers, and bankers dedicated to great products."
     },
     "cta": {
-      "title": "Join us",
-      "button": "Careers"
+      "title": "Ready to bank with us?",
+      "button": "Open an account"
     },
     "why": {
       "title": "Why Kestrel Bank",
@@ -492,11 +495,8 @@
       "f3": "Secure biometric login"
     },
     "cta": {
-      "download": "Download the app"
-    },
-    "store": {
-      "ios": "Download on the App Store",
-      "android": "Get it on Google Play"
+      "soon": "Our mobile app is on its way. Until then, everything works in your phone's browser.",
+      "open": "Open an account"
     }
   },
   "notfound": {
@@ -533,18 +533,14 @@
     "description": "Simple banking, thoughtful tools, and a team that cares.",
     "product": {
       "title": "Product",
-      "accounts": "Accounts",
-      "pricing": "Pricing",
-      "security": "Security"
+      "accounts": "Accounts"
     },
     "company": {
       "title": "Company",
       "about": "About",
-      "careers": "Careers",
-      "blog": "Blog"
+      "terms": "Terms"
     },
-    "rights": "All rights reserved",
-    "built": "Built with care • Terms • Privacy"
+    "rights": "All rights reserved"
   },
   "accountTypes": {
     "checking": "Checking",
@@ -670,5 +666,9 @@
   "roles": {
     "user": "Customer",
     "admin": "Administrator"
+  },
+  "session": {
+    "unreachable": "We cannot reach the bank right now.",
+    "unreachableHint": "Check your connection, then try again."
   }
 }

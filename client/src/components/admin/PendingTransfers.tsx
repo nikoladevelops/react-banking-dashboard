@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { errorMessageKey } from "../../api/errors";
 import {
@@ -46,59 +46,70 @@ export function PendingTransfers() {
       onError: (err) => toast.error(errorMessageKey(err)),
     });
 
-  if (isLoading) return <LoadingState />;
-  if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
-  if (!data || data.total === 0)
-    return <EmptyState message={t("admin.pending.empty")} />;
+  // The reject dialog is rendered next to the content, never inside it:
+  // rejecting the last transfer empties the queue, and a dialog unmounted
+  // with it would never run its success callback (no confirmation).
+  let content: ReactNode;
+  if (isLoading) content = <LoadingState />;
+  else if (error && !data)
+    content = <ErrorState error={error} onRetry={() => refetch()} />;
+  else if (!data || data.total === 0)
+    content = <EmptyState message={t("admin.pending.empty")} />;
+  else
+    content = (
+      <>
+        <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-700 dark:bg-custom-dark">
+          {transfers.map((tx) => (
+            <li
+              key={tx.id}
+              className="flex flex-wrap items-center justify-between gap-4 p-4"
+            >
+              <div className="min-w-0">
+                <p className="text-lg font-bold tabular-nums">
+                  {formatMoney(tx.amount, tx.currency, i18n.language)}
+                </p>
+                <p className="font-semibold">{tx.title}</p>
+                <p className="font-mono text-sm text-gray-600 dark:text-gray-400">
+                  {formatIban(tx.fromAccountNumber ?? "")} →{" "}
+                  {formatIban(tx.toAccountNumber)}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {t("admin.pending.requested")}{" "}
+                  {formatDateTime(tx.createdAt, i18n.language)}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className={button.success}
+                  disabled={approve.isPending}
+                  onClick={() => onApprove(tx.id)}
+                >
+                  {t("admin.pending.approve")}
+                </button>
+                <button
+                  type="button"
+                  className={button.secondary}
+                  onClick={() => setRejecting(tx.id)}
+                >
+                  {t("admin.pending.reject")}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Pagination
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={data.total}
+          onChange={setPage}
+        />
+      </>
+    );
 
   return (
     <>
-      <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-700 dark:bg-custom-dark">
-        {transfers.map((tx) => (
-          <li
-            key={tx.id}
-            className="flex flex-wrap items-center justify-between gap-4 p-4"
-          >
-            <div className="min-w-0">
-              <p className="text-lg font-bold tabular-nums">
-                {formatMoney(tx.amount, tx.currency, i18n.language)}
-              </p>
-              <p className="font-semibold">{tx.title}</p>
-              <p className="font-mono text-sm text-gray-600 dark:text-gray-400">
-                {formatIban(tx.fromAccountNumber ?? "")} →{" "}
-                {formatIban(tx.toAccountNumber)}
-              </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {t("admin.pending.requested")}{" "}
-                {formatDateTime(tx.createdAt, i18n.language)}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className={button.success}
-                disabled={approve.isPending}
-                onClick={() => onApprove(tx.id)}
-              >
-                {t("admin.pending.approve")}
-              </button>
-              <button
-                type="button"
-                className={button.secondary}
-                onClick={() => setRejecting(tx.id)}
-              >
-                {t("admin.pending.reject")}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <Pagination
-        page={page}
-        pageSize={PAGE_SIZE}
-        total={data?.total ?? 0}
-        onChange={setPage}
-      />
+      {content}
       {rejecting && (
         <RejectTransferModal
           transactionId={rejecting}

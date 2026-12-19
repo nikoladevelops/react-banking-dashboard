@@ -31,7 +31,7 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 text-gray-800 dark:bg-custom-dark dark:text-gray-200">
+    <div className="min-h-screen bg-gray-50 text-gray-800 dark:bg-custom-dark dark:text-gray-200">
       {/* Hero */}
       <section className="relative overflow-hidden bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 text-white dark:bg-custom-dark dark:text-white">
         <div className="mx-auto max-w-7xl px-6 py-16 md:py-20 lg:py-24">
@@ -88,7 +88,7 @@ export default function Home() {
                 />
                 <button
                   type="submit"
-                  className="rounded-md bg-indigo-700 hover:bg-indigo-800 dark:bg-green-600 dark:hover:bg-green-700 px-4 py-2 font-semibold hover-themed transition transform hover:-translate-y-0.5 hover:scale-105 disabled:opacity-60"
+                  className="rounded-md bg-indigo-700 hover:bg-indigo-800 dark:bg-green-700 dark:hover:bg-green-800 px-4 py-2 font-semibold hover-themed transition transform hover:-translate-y-0.5 hover:scale-105 disabled:opacity-60"
                 >
                   {t("home.signup.notify")}
                 </button>
@@ -282,31 +282,31 @@ export default function Home() {
           </div>
 
           <div className="flex justify-center">
-            <div className="w-full max-w-md">
+            <div className="w-full max-w-md" aria-hidden="true">
               <div className="w-full rounded-3xl border bg-white dark:bg-custom-dark dark:text-gray-200 p-4 shadow-lg">
                 <div className="h-56 rounded-lg bg-gradient-to-b from-indigo-50 to-white dark:bg-custom-dark p-4">
                   <div className="flex items-center justify-between">
                     <div className="text-sm font-medium">{t("brand.name")}</div>
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-gray-500 dark:text-gray-400">
                       {t("home.mobile.accountType")}
                     </div>
                   </div>
 
                   <div className="mt-6">
                     <div className="text-2xl font-bold">$12,348.23</div>
-                    <div className="mt-2 flex items-center gap-2 text-sm text-gray-500">
+                    <div className="mt-2 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
                       <span className="inline-block h-2 w-2 rounded-full bg-green-400" />{" "}
                       {t("home.mobile.available")}
                     </div>
                   </div>
 
                   <div className="mt-6 flex gap-3">
-                    <button className="flex-1 rounded-md bg-indigo-600 hover:bg-indigo-700 dark:bg-green-600 dark:hover:bg-green-700 px-3 py-2 text-white hover-themed transition transform hover:-translate-y-0.5 hover:scale-105">
+                    <span className="flex-1 rounded-md bg-indigo-600 px-3 py-2 text-center text-white dark:bg-green-700">
                       {t("home.mobile.send")}
-                    </button>
-                    <button className="flex-1 rounded-md border px-3 py-2 hover-themed dark:bg-custom-dark dark:text-gray-200">
+                    </span>
+                    <span className="flex-1 rounded-md border px-3 py-2 text-center dark:bg-custom-dark dark:text-gray-200">
                       {t("home.mobile.receive")}
-                    </button>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -338,6 +338,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

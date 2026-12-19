@@ -1,5 +1,6 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { queryClient } from "../../api/queryClient";
 import { renderWithProviders } from "../../test/render";
 import {
   API,
@@ -81,5 +82,36 @@ describe("Transactions", () => {
     );
 
     await vi.waitFor(() => expect(requested).toContain("acc9"));
+  });
+
+  it("goes back to all accounts when the filtered account is closed", async () => {
+    let accounts = [
+      makeAccount(),
+      makeAccount({
+        id: "acc2",
+        name: "Savings",
+        accountNumber: "BG47KSTR96611087654321",
+      }),
+    ];
+    const requested: (string | null)[] = [];
+    server.use(
+      http.get(`${API}/accounts`, () => page(accounts)),
+      http.get(`${API}/transactions`, ({ request }) => {
+        requested.push(new URL(request.url).searchParams.get("accountId"));
+        return page([]);
+      }),
+    );
+    const { user } = renderWithProviders(<Transactions />, { user: customer });
+    const filter = screen.getByLabelText("Account");
+    await user.selectOptions(
+      filter,
+      await within(filter).findByRole("option", { name: "Savings" }),
+    );
+    expect(filter).toHaveValue("acc2");
+
+    accounts = [makeAccount()];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(filter).toHaveValue(""));
+    await waitFor(() => expect(requested.at(-1)).toBeNull());
   });
 });
