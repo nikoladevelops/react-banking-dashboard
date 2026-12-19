@@ -16,7 +16,25 @@ personal data is encrypted at rest and kept out of logs.
 | --- | --- | --- |
 | ![Transfer form with the large-transfer notice](docs/screenshots/transfer.png) | ![Admin dashboard with a transfer waiting for approval and the ledger check](docs/screenshots/admin.png) | ![Customer dashboard in Bulgarian with the dark theme](docs/screenshots/dashboard-bg-dark.png) |
 
-**Contents:** [Features](#features) ·
+## Quick start
+
+With [Docker](https://docs.docker.com/get-docker/) installed:
+
+```bash
+git clone https://github.com/nikoladevelops/react-banking-dashboard.git
+cd react-banking-dashboard
+./setup.sh
+```
+
+Open **http://localhost:8080** and sign in as `demo` / `Demo1234!` (a
+customer), or as `admin` with the `SEED_ADMIN_PASSWORD` that `setup.sh` wrote
+to `.env`. The script creates `.env` with fresh random secrets (it never
+changes an existing one), builds and starts MongoDB, the API and the web app,
+then creates the admin and two demo customers. `./setup.sh --no-demo` skips
+the demo customers. On Windows, run it from WSL or Git Bash, or follow the
+[step by step](#option-b-docker-step-by-step) instructions.
+
+**Contents:** [Quick start](#quick-start) · [Features](#features) ·
 [Run it locally](#run-it-locally) ·
 [How money stays correct](#how-money-stays-correct) ·
 [Security](#security) · [Architecture](#architecture) · [Tests](#tests) ·
@@ -33,9 +51,13 @@ personal data is encrypted at rest and kept out of logs.
 - **Accounts:** open up to 10 (current, savings, checking, business or free
   current) in EUR, USD or GBP. Each gets a valid Bulgarian IBAN that you can
   copy with one click. Rename an account at any time; close it once it is
-  empty.
+  empty (if it cannot be closed yet, the Close button explains why).
 - **Transfers:** send money to any IBAN, or between your own accounts. The form
-  shows what is available and checks your input as you type. Transfers of
+  shows what is available and checks your input as you type. Amounts are typed
+  the way your language writes them, and the form says back what it understood
+  ("You will send €1,250.50"); input that could mean two things, such as
+  "1,250" in Bulgarian (where the comma is the decimal mark), is refused
+  instead of guessed. Transfers of
   €10,000 or more are checked by the bank first: the money is held, the
   transfer shows as pending, and it either reaches the recipient once approved
   or comes back to you with the reason it was rejected.
@@ -54,7 +76,8 @@ personal data is encrypted at rest and kept out of logs.
   never into your own account.
 - **Customers:** search by username, email or exact EGN. On a customer's page,
   freeze or unfreeze their accounts and block or unblock them (a block ends
-  their sessions immediately).
+  their sessions immediately and for good: after an unblock they sign in
+  again).
 - **Ledger check:** recomputes every balance from the transaction history and
   shows where every cent is: cash deposited = money in accounts + money held
   for approval.
@@ -65,7 +88,13 @@ personal data is encrypted at rest and kept out of logs.
 - English and Bulgarian, with dates and amounts in each language's format.
 - Light and dark theme: follows your system until you pick one.
 - Works on phones, tablets and desktops. Dialogs trap focus, form errors are
-  linked to their fields, and everything works with the keyboard.
+  linked to their fields, and everything works with the keyboard. Checked
+  with axe in both themes: no violations.
+- **Nothing is sent twice by accident.** A dialog stays open, and cannot be
+  dismissed, while it is sending. It keeps one `Idempotency-Key`, so pressing
+  Send again after an error or a timeout can never pay twice.
+- If the bank cannot be reached when the app starts, it says so and offers to
+  retry, instead of showing a sign-in page that would not work either.
 
 ## Run it locally
 
@@ -73,7 +102,12 @@ You need **[Docker](https://docs.docker.com/get-docker/)** with Docker Compose.
 For development mode you also need **[Node.js](https://nodejs.org/) 22 or
 newer** (CI uses 24).
 
-### Option A: the whole stack in Docker
+### Option A: one command
+
+`./setup.sh`, as in the [quick start](#quick-start). The steps below are what it
+does, if you prefer to run them yourself.
+
+### Option B: Docker, step by step
 
 MongoDB, the API and the web app (nginx) in containers, as in production.
 
@@ -141,7 +175,7 @@ MongoDB, the API and the web app (nginx) in containers, as in production.
 To stop: `docker compose down` keeps the data; `docker compose down -v` deletes
 it too.
 
-### Option B: development mode (hot reload)
+### Option C: development mode (hot reload)
 
 The API and the web app run on your machine; only MongoDB runs in Docker.
 
@@ -160,7 +194,7 @@ The API and the web app run on your machine; only MongoDB runs in Docker.
    cp .env.example .env
    ```
 
-   Generate the three secrets as in Option A and set `SEED_ADMIN_PASSWORD`.
+   Generate the three secrets as in Option B and set `SEED_ADMIN_PASSWORD`.
    Everything else already matches this setup:
 
    ```dotenv
@@ -225,7 +259,8 @@ state, or by turning the check into a single conditional update.
 | Delete a user while they open an account | Orphaned account | Both transactions write the user document | 10 runs |
 | Parallel wrong passwords | More guesses than the lockout allows | Each attempt reserves a slot atomically *before* bcrypt | 20 at once |
 | Ledger check while money moves | False alarms from reads at different moments | All reads in one snapshot transaction | runs during 120 transfers |
-| Password change | Stolen access tokens stay valid for 15 min | Tokens issued before the change are refused | ✓ |
+| Password change | A stolen session survives it: its access token for up to 15 min, or a refresh that runs at the same moment for good | The change increments the user's session version, which every access and refresh token carries; older ones are refused | ✓ |
+| Block, then unblock | The session the block was meant to end works again | The block increments the session version the same way | ✓ |
 | Endless write conflicts | Requests hang | 10 s retry budget, then `503` + `Retry-After`: nothing changed, safe to retry | ✓ |
 
 Transactions also use `readConcern: snapshot` and `writeConcern: majority`, so
@@ -250,10 +285,46 @@ SIM_SEEDS=40 SIM_STEPS=80 npx vitest run tests/integration/simulation.test.ts  #
 SIM_SEED=7 npx vitest run tests/integration/simulation.test.ts         # replay one seed
 ```
 
-The database guards itself as well: JSON-schema validators refuse a negative or
-fractional balance even from code that skips every check, and
-`GET /api/admin/reconciliation` (or `npm run reconcile`) proves from one
-consistent snapshot that nothing was created or lost.
+### Simulate customers against the running app
+
+`tools/simulate-customers.mjs` does the same through the real stack (nginx,
+API, MongoDB replica set), over HTTP like the web app: 40 customers sign up at
+once, open accounts (one asks for 14 at once and must get exactly 10), get
+cash deposits (half of them double clicked by two admins at once), then send
+transfers three at a time: small, large (held for review), far beyond their
+balance, and the same request three times with one key. Meanwhile two admins
+answer each waiting transfer at the same moment, one approving and one
+rejecting, freeze and unfreeze accounts, and run the ledger check. Finally 30
+transfers of 5.00 leave an account holding 100.00 at once: exactly 20 may
+succeed. It then compares **every balance with what the answers said happened
+to it**, checks that the customers hold exactly what was deposited, and runs
+the ledger check. CI runs it after the Bruno collection.
+
+All of it comes from one address, so raise the rate limits first (add these
+to `.env`, then `docker compose up -d`; remove them afterwards):
+
+```dotenv
+RATE_LIMIT_AUTH_MAX=5000
+RATE_LIMIT_API_MAX=500000
+```
+
+```bash
+SEED_ADMIN_PASSWORD='the value from .env' node tools/simulate-customers.mjs
+CUSTOMERS=150 ROUNDS=45 SEED=7 SEED_ADMIN_PASSWORD='...' node tools/simulate-customers.mjs  # heavier
+```
+
+A typical run: about 1,500 requests in 6 seconds, every balance as expected,
+and every cent accounted for. Heavier runs (150 customers, about 9,500
+requests) pass the same checks. Under heavy contention a few transfers may
+answer `503 server.busy`: nothing changed, and the tool sends them again with
+the same key, as a customer pressing Send again in the same dialog would.
+
+### The database guards itself too
+
+JSON-schema validators refuse a negative or fractional balance even from code
+that skips every check, and `GET /api/admin/reconciliation` (or
+`npm run reconcile`) proves from one consistent snapshot that nothing was
+created or lost.
 
 ## Security
 
@@ -265,7 +336,7 @@ What an attacker would try, and what stops it:
 | **Cross-site scripting (XSS)** | React escapes everything it renders and the app never injects raw HTML. The Content Security Policy allows scripts, styles and fonts only from the app's own origin: no inline code, no CDNs. An injected `<script>` or `onerror=` would not run. |
 | **Cross-site request forgery (CSRF)** | Session cookies are `SameSite=strict`, the API reads only JSON bodies, and every POST, PUT, PATCH or DELETE whose `Origin` is not the frontend's is refused before any route runs. |
 | **Clickjacking** | `frame-ancestors 'none'` and `X-Frame-Options: DENY`: no other site can frame the app. |
-| **Session theft** | Tokens live in `httpOnly` cookies that scripts cannot read. Access tokens expire after 15 minutes. Refresh tokens rotate on every use, only their SHA-256 hash is stored, and replaying an old one revokes the whole session. Logout, a password change or a block end sessions at once. |
+| **Session theft** | Tokens live in `httpOnly` cookies that scripts cannot read. Access tokens expire after 15 minutes. Refresh tokens rotate on every use, only their SHA-256 hash is stored, and replaying an old one revokes the whole session. Logout, a password change or a block end sessions at once; sessions a block ended stay ended after an unblock. |
 | **Password guessing** | bcrypt with cost 12, a lockout after 5 failures (counted atomically, so parallel guesses cannot exceed it), per-IP rate limits, and the same response time for unknown usernames. |
 | **Broken access control** | The user is reloaded on every request, so a block or role change applies immediately. Admin routes check the role. Customers see only their own accounts and get a 404 for anyone else's, so IDs cannot be probed. Unknown fields are rejected: nobody can send `{"role": "admin"}` or `{"balance": 999999}`. |
 | **Insider fraud** | Large transfers need a second person. Staff cannot approve, reject or deposit into their own accounts. Every staff action is in the audit log, written in the same transaction as the action itself. |
@@ -296,21 +367,25 @@ server/            Express API (TypeScript, ESM)
   tests/           unit/ and integration/ (supertest + in-memory replica set)
 client/            React app (Vite, TanStack Query, Zustand, react-hook-form, i18next)
 bruno-api-tests/   end-to-end API collection (Bruno, YAML)
+tools/             simulate-customers.mjs: many customers and admins at once, against the running app
 docker-compose.yml mongo (replica set) + api + web (nginx)
+setup.sh           one command from a fresh clone to a running bank
 ```
 
 ## Tests
 
 | What | Command | Notes |
 | --- | --- | --- |
-| API unit + integration | `cd server && npm test` | 230 tests against an in-memory MongoDB replica set, nothing to set up. Line coverage 93%. |
-| Web app | `cd client && npm test` | 85 tests: Vitest, Testing Library, MSW at the network level, real translations |
+| API unit + integration | `cd server && npm test` | 237 tests against an in-memory MongoDB replica set, nothing to set up, including the busy-day simulation. Line coverage 93%. |
+| Web app | `cd client && npm test` | 124 tests: Vitest, Testing Library, MSW at the network level, real translations (and a check that every API error code is translated in both languages). Line coverage 82%. |
 | Coverage | `npm run test:coverage` in either | CI fails if coverage drops |
 | End-to-end API | `cd bruno-api-tests && npm test` | 55 requests. Needs a running API and `SEED_ADMIN_USERNAME`/`SEED_ADMIN_PASSWORD` in the environment |
+| Customers at once | `node tools/simulate-customers.mjs` | Against the running app; see [Simulate customers](#simulate-customers-against-the-running-app) |
 | Everything static | `npm run lint && npm run typecheck` (root) | Strict TypeScript, ESLint, Prettier |
 
 CI runs all of it on every push to `main` and every pull request, and runs the
-Bruno collection against the Docker stack, through nginx.
+Bruno collection and then the customer simulation against the Docker stack,
+through nginx.
 
 ## API
 
@@ -340,6 +415,7 @@ of them with their defaults. The ones with rules:
 | `FRONTEND_URL` | one or more origins, comma separated, exactly as the browser shows them (`https://bank.example`) |
 | `BCRYPT_ROUNDS` | 4 to 15; at least 10 in production |
 | `COOKIE_SAMESITE` | `none` requires secure cookies |
+| `RATE_LIMIT_AUTH_MAX`, `RATE_LIMIT_API_MAX` | per client address: failed sign-ins and sign-ups per 15 minutes (default 20), API requests per minute (default 300) |
 
 ### Upgrading a database from the previous version
 
@@ -395,6 +471,9 @@ What a real bank would still add or change:
 - **The ledger check reads everything in one snapshot,** and MongoDB ends
   snapshot transactions after 60 seconds: fine for thousands of accounts, not
   for millions, which need incremental checkpoints.
+- **Rate limits live in each API process's memory.** One instance is fine;
+  several behind a load balancer need a shared store (Redis) so the limits
+  hold across them.
 - **User management screens:** creating, editing and deleting users works
   through the API (with tests) but has no screens yet.
 - **Bruno's own dependencies** have npm advisories. It is a test runner that
@@ -410,6 +489,12 @@ What a real bank would still add or change:
   `{ balance: { $gte: amount } }` update cannot overdraw.
 - **Why opaque refresh tokens in the database?** They can be revoked (logout,
   password change, block) and rotated, and only their SHA-256 hash is stored.
+- **Why a session version on the user, on top of revoking refresh tokens?**
+  Revoking covers the tokens that exist when a block or password change
+  commits, but a refresh running at that same moment can store a new one a
+  millisecond later, and access tokens are not stored at all. A counter on
+  the user, stamped into both kinds of token, covers every timing: anything
+  issued under an older version is refused.
 - **Why a blind index for the EGN?** Encryption alone would break uniqueness
   checks and exact search. An HMAC of the value supports both without being
   reversible.
