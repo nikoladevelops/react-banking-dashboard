@@ -1,10 +1,19 @@
 # Kestrel Bank
 
 [![CI](https://github.com/nikoladevelops/react-banking-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/nikoladevelops/react-banking-dashboard/actions/workflows/ci.yml)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E?logo=nodedotjs&logoColor=white)
+![Express 5](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
+![MongoDB 8](https://img.shields.io/badge/MongoDB-8_replica_set-47A248?logo=mongodb&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-one_command_setup-2496ED?logo=docker&logoColor=white)
 
 A full-stack online banking app. Customers open accounts and send money; bank
-staff book cash deposits, approve large transfers and audit the ledger.
-React 19 and TypeScript in the browser, Express 5 and MongoDB behind it.
+staff book cash deposits, approve large transfers and audit the ledger. Built
+with a **React 19 + TypeScript** single-page app, an **Express 5 REST API** on
+**Node.js 24**, **MongoDB 8** (a replica set, for multi-document transactions),
+**nginx** and **Docker**. It works in English and Bulgarian, on phones, tablets
+and desktops, in light and dark mode.
 
 The focus is on what a real bank cannot get wrong: **money is never created or
 lost, even under concurrent requests**, a retried request never pays twice, and
@@ -35,6 +44,7 @@ the demo customers. On Windows, run it from WSL or Git Bash, or follow the
 [step by step](#option-b-docker-step-by-step) instructions.
 
 **Contents:** [Quick start](#quick-start) · [Features](#features) ·
+[Tech stack](#tech-stack) ·
 [Run it locally](#run-it-locally) ·
 [How money stays correct](#how-money-stays-correct) ·
 [Security](#security) · [Architecture](#architecture) · [Tests](#tests) ·
@@ -95,6 +105,16 @@ the demo customers. On Windows, run it from WSL or Git Bash, or follow the
   Send again after an error or a timeout can never pay twice.
 - If the bank cannot be reached when the app starts, it says so and offers to
   retry, instead of showing a sign-in page that would not work either.
+
+## Tech stack
+
+| Layer | Technologies |
+| --- | --- |
+| **API** | Node.js 24, Express 5, TypeScript (strict, ES modules), Mongoose 9 with multi-document transactions, zod 4 validation of every input, JWT access tokens and rotating refresh tokens in HttpOnly cookies, bcrypt, helmet, express-rate-limit, pino logs |
+| **Database** | MongoDB 8 as a replica set (transactions need one), JSON-schema validators that refuse negative balances, AES-256-GCM encryption and a keyed hash for personal data |
+| **Web** | React 19, TypeScript (strict), Vite 8, React Router 7, TanStack Query 5, Zustand 5, react-hook-form, axios, i18next (English and Bulgarian), Tailwind CSS 4, a self-hosted Noto Serif font |
+| **Tests** | Vitest, Supertest and mongodb-memory-server (an in-memory replica set) for the API; Testing Library and MSW for the web app; Bruno for end-to-end API tests; a customer simulation in plain Node.js |
+| **Run and deploy** | Docker Compose (MongoDB, API, nginx), nginx serving the app with a strict Content Security Policy, GitHub Actions CI |
 
 ## Run it locally
 
