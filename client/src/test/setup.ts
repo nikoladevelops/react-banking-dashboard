@@ -8,13 +8,16 @@ import { useUserStore } from "../userStore";
 import { server } from "./server";
 
 queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 0 } });
+// jsdom has no layout, so it does not implement scrolling.
+window.scrollTo = () => {};
+Element.prototype.scrollIntoView = () => {};
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   cleanup();
   server.resetHandlers();
   queryClient.clear();
-  useUserStore.setState({ user: undefined });
+  useUserStore.setState({ user: undefined, sessionCheckFailed: false });
   useToastStore.setState({ toasts: [] });
 });
 afterAll(() => server.close());

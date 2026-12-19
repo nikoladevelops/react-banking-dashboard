@@ -27,7 +27,10 @@ export default function NavButton({
       className="flex nav-link justify-center items-center gap-2 text-black dark:text-white hover-themed transition-colors text-center max-sm:flex-col"
       onClick={closeMainNav}
     >
-      <div className="flex justify-center items-center text-center">
+      <div
+        className="flex justify-center items-center text-center"
+        aria-hidden="true"
+      >
         {SvgIcon && (
           <SvgIcon width={`${iconWidth}px`} height={`${iconHeight}px`} />
         )}

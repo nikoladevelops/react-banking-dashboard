@@ -1,4 +1,7 @@
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+
+const linkClass = "hover:text-white hover:underline";
 
 export default function Footer() {
   const { t } = useTranslation();
@@ -14,30 +17,49 @@ export default function Footer() {
             <p className="mt-2 max-w-xs text-sm">{t("footer.description")}</p>
           </div>
           <div className="flex gap-8">
-            <div>
-              <h4 className="font-semibold">{t("footer.product.title")}</h4>
+            <nav aria-labelledby="footer-product">
+              <h2 id="footer-product" className="font-semibold">
+                {t("footer.product.title")}
+              </h2>
               <ul className="mt-3 space-y-2 text-sm text-gray-400">
-                <li>{t("footer.product.accounts")}</li>
-                <li>{t("footer.product.pricing")}</li>
-                <li>{t("footer.product.security")}</li>
+                <li>
+                  <Link to="/#accounts" className={linkClass}>
+                    {t("footer.product.accounts")}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/mobile" className={linkClass}>
+                    {t("nav.mobileApp")}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/help" className={linkClass}>
+                    {t("nav.help")}
+                  </Link>
+                </li>
               </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold">{t("footer.company.title")}</h4>
+            </nav>
+            <nav aria-labelledby="footer-company">
+              <h2 id="footer-company" className="font-semibold">
+                {t("footer.company.title")}
+              </h2>
               <ul className="mt-3 space-y-2 text-sm text-gray-400">
-                <li>{t("footer.company.about")}</li>
-                <li>{t("footer.company.careers")}</li>
-                <li>{t("footer.company.blog")}</li>
+                <li>
+                  <Link to="/about" className={linkClass}>
+                    {t("footer.company.about")}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/terms" className={linkClass}>
+                    {t("footer.company.terms")}
+                  </Link>
+                </li>
               </ul>
-            </div>
+            </nav>
           </div>
         </div>
-        <div className="mt-8 flex flex-col justify-between border-t border-gray-800 pt-6 text-sm text-gray-500 md:flex-row dark:border-white/10 dark:text-gray-400">
-          <div>
-            © {new Date().getFullYear()} {t("footer.title")} -{" "}
-            {t("footer.rights")}
-          </div>
-          <div className="mt-3 md:mt-0">{t("footer.built")}</div>
+        <div className="mt-8 border-t border-gray-800 pt-6 text-sm text-gray-400 dark:border-white/10">
+          © {new Date().getFullYear()} {t("footer.title")}. {t("footer.rights")}
         </div>
       </div>
     </footer>

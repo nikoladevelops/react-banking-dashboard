@@ -36,7 +36,8 @@ export default function UserInfo() {
   const [depositTo, setDepositTo] = useState<Account | null>(null);
 
   if (isLoading) return <LoadingState />;
-  if (error || !user) {
+  // A failed background refetch keeps the loaded profile (and any open dialog).
+  if (!user) {
     return (
       <div className="mx-auto max-w-3xl p-4 py-10">
         <ErrorState error={error} onRetry={() => refetch()} />

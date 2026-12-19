@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+
 type ProductCardProps = {
   title: string;
   desc: string;
@@ -32,15 +34,16 @@ export default function ProductCard({
       </div>
 
       <div className="mt-6">
-        <button
-          className={`w-full rounded-md px-4 py-2 font-semibold transition transform hover:-translate-y-0.5 hover:scale-105 hover:shadow-lg ${
+        <Link
+          to="/register"
+          className={`block w-full text-center rounded-md px-4 py-2 font-semibold transition transform hover:-translate-y-0.5 hover:scale-105 hover:shadow-lg ${
             primary
-              ? "bg-indigo-600 hover:bg-indigo-700 dark:bg-green-600 dark:hover:bg-green-700 text-white"
+              ? "bg-indigo-600 hover:bg-indigo-700 dark:bg-green-700 dark:hover:bg-green-800 text-white"
               : "border border-indigo-600 dark:border-green-400 dark:bg-custom-dark text-indigo-600 dark:text-gray-200"
           } hover-themed`}
         >
           {cta}
-        </button>
+        </Link>
       </div>
     </div>
   );

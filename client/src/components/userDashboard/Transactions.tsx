@@ -22,7 +22,7 @@ function signedCents(tx: Transaction): number {
 
 function amountColor(tx: Transaction): string {
   if (tx.status === TransactionStatus.REJECTED)
-    return "text-gray-400 line-through";
+    return "text-gray-500 line-through dark:text-gray-400";
   if (tx.direction === "incoming") return "text-green-700 dark:text-green-400";
   if (tx.direction === "outgoing") return "text-gray-900 dark:text-white";
   return "text-gray-600 dark:text-gray-300";
@@ -33,7 +33,15 @@ export const Transactions = () => {
   const [page, setPage] = useState(0);
   const [accountId, setAccountId] = useState("");
   const [isTransferOpen, setIsTransferOpen] = useState(false);
-  const { data: accounts = [] } = useAllAccounts();
+  const { data: accounts } = useAllAccounts();
+
+  // The filtered account was closed: it left the list, so the menu would show
+  // "All accounts" while the list still showed only that account.
+  if (accountId && accounts && !accounts.some((a) => a.id === accountId)) {
+    setAccountId("");
+    setPage(0);
+  }
+
   const { data, isLoading, error, refetch } = useTransactions(
     PAGE_SIZE,
     page * PAGE_SIZE,
@@ -64,7 +72,7 @@ export const Transactions = () => {
             className={inputClass.replace("w-full", "w-auto")}
           >
             <option value="">{t("dashboard.transactions.allAccounts")}</option>
-            {accounts.map((account) => (
+            {accounts?.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.name}
               </option>
